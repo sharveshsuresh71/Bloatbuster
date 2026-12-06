@@ -1,0 +1,964 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0d1f">
+<meta name="description" content="Bloat Buster: a 100KB Jam game. Delete the bloat, keep the page light. Single file, works offline.">
+<title>Bloat Buster · 100KB Jam</title>
+<style>
+:root{--bg:#0b0d1f;--ink:#f3f5ff;--muted:#9aa4cf;--line:rgba(255,255,255,.1);--glass:rgba(18,22,50,.72);
+  --a:#ff4fb8;--b:#62f6ff;--grad:linear-gradient(120deg,#7c5cff,#ff5c8a)}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);overflow:hidden;overscroll-behavior:none;
+  font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  -webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;touch-action:none}
+button{font-family:inherit}
+.app{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;
+  padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+
+/* HUD */
+.hud{display:grid;gap:10px;padding:12px 14px 10px;border-bottom:1px solid var(--line);background:rgba(8,10,26,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:3}
+.hud-row{display:flex;align-items:center;gap:10px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:20px;background:var(--grad);box-shadow:0 8px 24px rgba(124,92,255,.35);flex:none}
+.brand b{display:block;font-size:15px;letter-spacing:-.01em;white-space:nowrap}
+.brand small{display:block;font-size:10px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;font-weight:700}
+.stats{display:flex;gap:8px;margin-left:auto}
+.stat{padding:6px 12px;border-radius:12px;background:var(--glass);border:1px solid var(--line);min-width:70px;text-align:right}
+.stat span{display:block;font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.stat b{font-size:16px;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.ib{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font-size:16px;cursor:pointer;display:grid;place-items:center;flex:none}
+.ib:hover{border-color:rgba(255,255,255,.25)}
+.meter-top{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;font-weight:600;margin-bottom:6px;min-height:28px}
+.meter-right{display:flex;align-items:center;gap:8px}
+.bar{height:8px;border-radius:99px;background:rgba(255,255,255,.08);overflow:hidden}
+.bar i{display:block;height:100%;width:100%;border-radius:inherit;transform-origin:left;transform:scaleX(.02);transition:transform .25s ease,background .3s;background:#06d6a0}
+.bar i[data-level=warn]{background:#ffb703}
+.bar i[data-level=bad]{background:#ef476f}
+.od{border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--muted);border-radius:99px;padding:5px 10px;font-size:11px;font-weight:800;letter-spacing:.06em;cursor:pointer;white-space:nowrap}
+.od:disabled{cursor:default}
+.od.ready{color:#fff;border:0;background:var(--grad);box-shadow:0 0 18px var(--a);animation:throb .8s ease-in-out infinite alternate}
+.od.active{color:#fff;border-color:var(--b)}
+@keyframes throb{to{transform:scale(1.06)}}
+
+/* Stage */
+.stage{position:relative;min-height:0;overflow:hidden}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block}
+.scr{position:absolute;inset:0;display:none;place-items:center;padding:18px;pointer-events:none;z-index:2}
+body[data-state=menu] [data-s="menu"],body[data-state=paused] [data-s="paused"],body[data-state=over] [data-s="over"]{display:grid}
+.card{pointer-events:auto;width:min(360px,100%);max-height:100%;overflow:auto;padding:24px;border-radius:24px;background:var(--glass);border:1px solid rgba(255,255,255,.12);
+  backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2);box-shadow:0 30px 80px rgba(0,0,0,.45);animation:pop .45s cubic-bezier(.2,.8,.2,1)}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
+.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--b);font-weight:700}
+h1{font-size:28px;line-height:1.1;letter-spacing:-.03em;margin:10px 0}
+h2{font-size:26px;letter-spacing:-.03em;margin:8px 0 0}
+.muted{color:var(--muted);font-size:14px;line-height:1.55;margin:0}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:5px;border-radius:14px;background:rgba(0,0,0,.25);margin:18px 0 14px}
+.seg button{border:0;background:transparent;color:var(--muted);padding:10px 4px;border-radius:10px;font-weight:700;font-size:13px;cursor:pointer}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.12);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,255,255,.14)}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:13px 16px;border-radius:14px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font-size:14px;font-weight:700;cursor:pointer;margin-top:8px}
+.btn:hover{border-color:rgba(255,255,255,.25)}
+.btn.primary{border:0;background:var(--grad);box-shadow:0 12px 30px rgba(124,92,255,.35)}
+.btn.big{padding:16px;font-size:16px}
+.btn:active{transform:scale(.98)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row2 .btn{margin-top:0}
+.hint{font-size:12px;color:var(--muted);margin:14px 0 0;line-height:1.5}
+kbd{font:inherit;font-size:11px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.3);margin-left:4px}
+.big{font-size:64px;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;margin:8px 0 2px;line-height:1}
+.rank{font-weight:700;margin-bottom:14px}
+.grid4{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:14px 0}
+.grid4 div{padding:10px 12px;border-radius:12px;background:rgba(255,255,255,.05)}
+.grid4 b{display:block;font-size:18px;font-variant-numeric:tabular-nums}
+.grid4 span{font-size:11px;color:var(--muted)}
+.note{font-size:12px;color:var(--muted);margin-bottom:6px;line-height:1.5}
+
+/* Dock */
+.dock{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:10px 14px 12px;z-index:3}
+.dock button{padding:11px 4px;border-radius:14px;border:1px solid var(--line);background:var(--glass);color:var(--ink);font-size:12px;font-weight:700;cursor:pointer}
+.dock button:hover{border-color:rgba(255,255,255,.25)}
+body[data-state=play] .dock{display:none}
+
+/* Sheets & toast */
+.sheet{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:16px;background:rgba(4,6,18,.7);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.sheet[hidden]{display:none}
+.sheet-in{width:min(520px,100%);max-height:84vh;overflow:auto;padding:22px;border-radius:22px;background:#12163a;border:1px solid var(--line);box-shadow:0 30px 90px rgba(0,0,0,.6);animation:pop .35s}
+.row-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid var(--line);margin-bottom:8px}
+.item b{font-size:14px;display:block}
+.item small{font-size:12px;color:var(--muted);line-height:1.45}
+.pill{font-size:11px;font-weight:800;padding:4px 9px;border-radius:99px;background:rgba(6,214,160,.14);color:#06d6a0;white-space:nowrap}
+.val{font-weight:800;font-variant-numeric:tabular-nums;font-size:16px;white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);transform:translate(-50%,10px);opacity:0;pointer-events:none;
+  padding:10px 16px;border-radius:99px;background:#171c40;border:1px solid var(--line);font-size:13px;font-weight:600;transition:opacity .3s,transform .3s;z-index:20;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body data-state="menu">
+<div class="app">
+  <header class="hud">
+    <div class="hud-row">
+      <div class="brand"><div class="logo" aria-hidden="true">🗑️</div><div><b>Bloat Buster</b><small id="themeName">Anime Neon</small></div></div>
+      <div class="stats">
+        <div class="stat"><span>Score</span><b id="hScore">0</b></div>
+        <div class="stat"><span id="hTimeL">Time</span><b id="hTime">0:00</b></div>
+        <div class="stat"><span>Best</span><b id="hBest">0</b></div>
+      </div>
+      <button class="ib" id="bSound" aria-label="Toggle sound" title="Sound (M)">🔊</button>
+      <button class="ib" id="bPause" aria-label="Pause" title="Pause (Esc or P)">⏸</button>
+    </div>
+    <div>
+      <div class="meter-top">
+        <span id="mLabel">Page weight 0.0 / 60 MB</span>
+        <span class="meter-right"><span id="mCombo"></span><button class="od" id="odBtn" type="button" title="Overdrive (E)">OVERDRIVE 0%</button></span>
+      </div>
+      <div class="bar"><i id="mFill"></i></div>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <canvas id="c" aria-label="Game field"></canvas>
+
+    <section class="scr" data-s="menu">
+      <div class="card">
+        <div class="eyebrow">Minimalist Hack · Track 1 &amp; Track 3</div>
+        <h1>Delete the bloat.<br>Keep the page light.</h1>
+        <p class="muted" id="modeDesc"></p>
+        <div class="seg" role="group" aria-label="Game mode">
+          <button type="button" data-mode="classic">Classic</button>
+          <button type="button" data-mode="blitz">Blitz 75s</button>
+          <button type="button" data-mode="zen">Zen</button>
+        </div>
+        <button class="btn primary big" id="bStart" type="button">Start run <kbd>Space</kbd></button>
+        <button class="btn" id="bTheme2" type="button">🎨 Style: <span id="themeLbl">Anime Neon</span></button>
+        <p class="hint">Tap bloat to delete. Swipe to clear several. Fill the OVERDRIVE meter for double points. Green cards are real content: leave them alone.</p>
+      </div>
+    </section>
+
+    <section class="scr" data-s="paused">
+      <div class="card">
+        <div class="eyebrow">Paused</div>
+        <h2>Take a breath</h2>
+        <p class="muted" style="margin-top:10px">Your run is frozen. The page will wait for you.</p>
+        <button class="btn primary" id="bResume" type="button">Resume</button>
+        <button class="btn" id="bQuit" type="button">Quit to menu</button>
+      </div>
+    </section>
+
+    <section class="scr" data-s="over">
+      <div class="card">
+        <div class="eyebrow">Chaos overload</div>
+        <div class="big" id="oScore">0</div>
+        <div class="rank" id="oRank"></div>
+        <div class="grid4">
+          <div><b id="oCl">0</b><span>items purged</span></div>
+          <div><b id="oCo">×1</b><span>best combo</span></div>
+          <div><b id="oSh">0</b><span>byte shards</span></div>
+          <div><b id="oMs">0</b><span>missions cleared</span></div>
+        </div>
+        <p class="note" id="oNote"></p>
+        <button class="btn primary big" id="bAgain" type="button">Play again</button>
+        <div class="row2">
+          <button class="btn" id="bShare" type="button">Copy score</button>
+          <button class="btn" id="bMenu" type="button">Menu</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="dock" aria-label="Extras">
+    <button type="button" data-open="missions">✧ Missions</button>
+    <button type="button" data-open="career">▤ Career</button>
+    <button type="button" id="bTheme">🎨 Style</button>
+    <button type="button" data-open="guide">? Guide</button>
+  </nav>
+</div>
+
+<div class="sheet" id="sheet" hidden>
+  <div class="sheet-in" role="dialog" aria-modal="true" aria-labelledby="shT">
+    <div class="row-h">
+      <div><div class="eyebrow" id="shE"></div><h2 id="shT"></h2></div>
+      <button class="ib" id="shX" type="button" aria-label="Close">✕</button>
+    </div>
+    <div id="shB"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+'use strict';
+
+/* ---------- Helpers ---------- */
+const $ = id => document.getElementById(id);
+const body = document.body, stage = $('stage'), cv = $('c'), ctx = cv.getContext('2d');
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TAU = Math.PI * 2;
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const pick = a => a[Math.random() * a.length | 0];
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const fmtT = t => { const s = Math.floor(t); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const pageKB = () => (new Blob([document.documentElement.outerHTML]).size / 1024).toFixed(1);
+const setText = (id, v) => { const el = $(id); if (el.textContent !== v) el.textContent = v; };
+
+/* ---------- Content ---------- */
+const MODES = {
+  classic: { name: 'Classic', cap: 60, rate: 1, limit: 0, desc: 'Keep the page under 60 MB for as long as you can.' },
+  blitz:   { name: 'Blitz',   cap: 60, rate: 1.3, limit: 75, desc: 'A 75-second sprint. Faster spawns, bigger score chase.' },
+  zen:     { name: 'Zen',     cap: 90, rate: .7, limit: 0, desc: 'A slower pace and a 90 MB ceiling. Practice clean swipes and combos.' }
+};
+// Original genre-inspired styles. Each one changes palette, background, particles, lettering and synth voice.
+const THEMES = [
+  { id: 'neon',    name: 'Anime Neon',     a: '#ff4fb8', b: '#62f6ff', c: '#ffd166', bg: ['#150a3a', '#05030f'], page: ['#2b2f8a', '#7a1f8f'], deco: 'scan',   wave: 'sawtooth', pitch: 1.0, pow: ['SLASH!', 'HYAH!', 'CLEAN!'] },
+  { id: 'cosmic',  name: 'Cosmic Hero',    a: '#ffd36b', b: '#4cc9f0', c: '#ffffff', bg: ['#071a4a', '#02040f'], page: ['#1f3b8f', '#3a2a7a'], deco: 'stars',  wave: 'triangle', pitch: 1.0, pow: ['SMASH!', 'BLAST!', 'POWER!'] },
+  { id: 'comic',   name: 'Comic Halftone', a: '#ffdd00', b: '#ff3b3b', c: '#ffffff', bg: ['#1c1c33', '#0c0c16'], page: ['#2b2b52', '#5a1d2a'], deco: 'dots',   wave: 'square',   pitch: 1.5, pow: ['POW!', 'BAM!', 'ZAP!', 'WHAM!', 'BOOM!'] },
+  { id: 'fantasy', name: 'Dark Fantasy',   a: '#ff873d', b: '#ffdc72', c: '#c44cff', bg: ['#22091a', '#050205'], page: ['#3a1a2a', '#241048'], deco: 'embers', wave: 'sawtooth', pitch: .5, pow: ['ARCANE!', 'DOOM!', 'RUIN!'] },
+  { id: 'synth',   name: 'Synthwave',      a: '#55ffc4', b: '#ff4fc8', c: '#54a8ff', bg: ['#1c0633', '#060112'], page: ['#2a1158', '#5a1a6a'], deco: 'grid',   wave: 'square',   pitch: 1.25, pow: ['RETRO!', 'NEON!', 'SYNC!'] },
+  { id: 'multi',   name: 'Multiverse',     a: '#9d6bff', b: '#62f6ff', c: '#ffffff', bg: ['#0c0c26', '#000000'], page: ['#1c2a5a', '#3a1a5a'], deco: 'stars',  wave: 'sine',     pitch: 2.0, pow: ['WARP!', 'PHASE!', 'SHIFT!'] }
+];
+const BLOAT = [['🍪', 'Cookie banner', 1.2], ['📺', 'Autoplay video', 6.5], ['📧', 'Newsletter pop-up', 2.1],
+  ['📦', '17 frameworks', 9.8], ['🖼️', '8 MB hero image', 8], ['💬', 'Chat widget', 3.4],
+  ['🕵️', 'Ad tracker', 1.8], ['⛏️', 'Crypto miner', 5.5]];
+const GOOD = [['📰', 'Headline'], ['🛒', 'Buy button'], ['🔹', '2 KB logo']];
+const POWER = [['🗜️', 'Minify'], ['🌲', 'Tree-shake'], ['🦥', 'Lazy-load'], ['🧲', 'Magnet'], ['💣', 'Nuke'], ['🛡️', 'Shield']];
+const STYLE = {
+  bloat: { f: '#fff0f5', lw: 1.5 }, move: { f: '#f1edff', lw: 1.5 },
+  good: { f: '#e9fdf5', s: '#06d6a0', lw: 2.5 }, x: { f: '#fff6e0', lw: 1.5 },
+  bonus: { f: '#fff9dc', s: '#ffd166', lw: 2.5 }, power: { f: '#e8f6ff', lw: 2 }
+};
+const MISSIONS = {
+  clean:    { name: 'Clean sweep',    rule: 'Clear 15 items in one run',            bonus: 300 },
+  combo:    { name: 'Combo engineer', rule: 'Reach a ×6 score multiplier',          bonus: 400 },
+  shards:   { name: 'Byte collector', rule: 'Collect 3 Byte Shards in one run',     bonus: 250 },
+  survivor: { name: 'Survivor',       rule: 'Let a Shield save an overloaded page', bonus: 200 }
+};
+const RANKS = [[0, 'Bloated 🎈'], [300, 'Getting lean 🥗'], [900, 'Byte-sized genius 🏅']];
+const rank = s => RANKS.filter(([min]) => s >= min).pop()[1];
+const DEMO = [['🍪', 'Cookie banner', 1.2, 'bloat', .14, .3], ['📰', 'Headline', 0, 'good', .84, .36],
+  ['📺', 'Autoplay video', 6.5, 'bloat', .8, .66], ['❌', 'Fake close', 0, 'x', .16, .68], ['💎', 'Byte shard', 0, 'bonus', .5, .14]];
+const CALLOUTS = { 5: 'CHAIN!', 10: 'UNSTOPPABLE!', 15: 'HYPER CLEAN!', 25: 'GODLIKE!', 40: 'LEGENDARY!' };
+
+/* ---------- Persistent state ---------- */
+let best = store.get('bb.best', 0);
+let career = Object.assign({ runs: 0, purged: 0, totalScore: 0, bestCombo: 0, bestBlitz: 0, missions: 0 }, store.get('bb.career', {}));
+let muted = store.get('bb.muted', false);
+let mode = store.get('bb.mode', 'classic'); if (!MODES[mode]) mode = 'classic';
+let ti = store.get('bb.theme', 0); if (!THEMES[ti]) ti = 0;
+let T = THEMES[ti];
+
+/* ---------- Runtime state ---------- */
+const newRun = () => ({ t: 0, score: 0, cleared: 0, shards: 0, combo: 0, comboT: 0, mult: 1, bestCombo: 0,
+  level: 0, spawnT: .6, powerT: 9, shield: 0, slow: 0, shake: 0, lag: 0, load: 0, done: {},
+  od: 0, odT: 0, readyCalled: false });
+let state = 'menu', run = newRun(), items = [];
+let parts = [], texts = [], rings = [], slashes = [], bursts = [], embers = [], trail = [];
+let title = null, hitStop = 0, W = 300, H = 500, DPR = 1, cw = 100, ch = 62, FLOOR = 400;
+let clock = 0, last = 0, flashT = 0, dragging = false, lx = 0, ly = 0, endAt = 0, toastT = 0, lastShare = '';
+let bgG = null, pageG = null, pat = null, stars = [];
+
+/* ---------- Layout & theme build ---------- */
+function buildTheme() {
+  T = THEMES[ti];
+  const r = document.documentElement.style;
+  r.setProperty('--a', T.a); r.setProperty('--b', T.b);
+  r.setProperty('--grad', `linear-gradient(120deg,${T.a},${T.b})`);
+  setText('themeName', T.name); setText('themeLbl', T.name);
+  bgG = ctx.createLinearGradient(0, 0, 0, H);
+  bgG.addColorStop(0, T.bg[0]); bgG.addColorStop(1, T.bg[1]);
+  pageG = ctx.createLinearGradient(0, FLOOR, W, H);
+  pageG.addColorStop(0, T.page[0]); pageG.addColorStop(1, T.page[1]);
+  pat = null;
+  if (T.deco === 'dots' || T.deco === 'scan') {        // a tiny tile reused for halftone dots or scanlines
+    const pc = document.createElement('canvas'), px = pc.getContext('2d');
+    if (T.deco === 'dots') {
+      pc.width = pc.height = 12; px.fillStyle = 'rgba(255,255,255,.09)';
+      px.beginPath(); px.arc(6, 6, 2, 0, TAU); px.fill();
+    } else {
+      pc.width = 4; pc.height = 4; px.fillStyle = 'rgba(255,255,255,.035)'; px.fillRect(0, 0, 4, 1);
+    }
+    pat = ctx.createPattern(pc, 'repeat');
+  }
+  stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: Math.random() * 1.6 + .3, p: Math.random() * 6 }));
+}
+function resize() {
+  const r = stage.getBoundingClientRect();
+  W = Math.max(1, r.width); H = Math.max(1, r.height);
+  DPR = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
+  cw = clamp(W * .26, 92, 124); ch = Math.round(cw * .62);
+  FLOOR = H - clamp(H * .2, 96, 130);
+  buildTheme();
+}
+new ResizeObserver(resize).observe(stage);
+resize();
+const lo = () => cw / 2 + 8, hi = () => Math.max(lo() + 1, W - cw / 2 - 8);
+const rx = () => lo() + Math.random() * (hi() - lo());
+
+function cycleTheme(silent) {
+  ti = (ti + 1) % THEMES.length; store.set('bb.theme', ti);
+  buildTheme();
+  flashT = .25; shockwave(W / 2, H * .4, T.b);
+  if (!silent) toast(`Style: ${T.name}`);
+  sfx.chime();
+}
+
+/* ---------- Audio: fully procedural, no sample files ---------- */
+let ac = null, master = null, hum = null, humG = null, noiseBuf = null;
+function unlock() {
+  if (!ac) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ac = new AC();
+    master = ac.createGain(); master.gain.value = muted ? 0 : .42;
+    const comp = ac.createDynamicsCompressor(); comp.connect(ac.destination); master.connect(comp);
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; lp.connect(master);
+    humG = ac.createGain(); humG.gain.value = 0; humG.connect(lp);
+    hum = ac.createOscillator(); hum.type = 'sawtooth'; hum.frequency.value = 90; hum.connect(humG); hum.start();
+    noiseBuf = ac.createBuffer(1, ac.sampleRate * .6, ac.sampleRate);
+    const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  }
+  if (ac.state === 'suspended') ac.resume();
+}
+function tone(f0, f1, d, v, type = 'sine', delay = 0) {
+  if (!ac || muted) return;
+  const n = ac.currentTime + delay, o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.setValueAtTime(f0, n);
+  if (f1) o.frequency.exponentialRampToValueAtTime(f1, n + d);
+  g.gain.setValueAtTime(0.0001, n); g.gain.exponentialRampToValueAtTime(v, n + .004);
+  g.gain.exponentialRampToValueAtTime(.0001, n + d);
+  o.connect(g).connect(master); o.start(n); o.stop(n + d + .05);
+}
+function noise(d, v, f0, f1, delay = 0) {          // filtered noise: whooshes and slashes
+  if (!ac || muted || !noiseBuf) return;
+  const n = ac.currentTime + delay, s = ac.createBufferSource(), bp = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = noiseBuf; bp.type = 'bandpass'; bp.Q.value = 1.4;
+  bp.frequency.setValueAtTime(f0, n); bp.frequency.exponentialRampToValueAtTime(f1, n + d);
+  g.gain.setValueAtTime(v, n); g.gain.exponentialRampToValueAtTime(.0001, n + d);
+  s.connect(bp).connect(g).connect(master); s.start(n, Math.random() * .3); s.stop(n + d + .02);
+}
+const sfx = {
+  hit: combo => {                                   // rising scale per combo step, pitch follows the theme
+    const f = 330 * Math.pow(2, (combo % 12) / 12) * T.pitch;
+    tone(f, f * 1.5, .12, .18, T.wave); tone(f * 2, f * 2.5, .06, .06, 'sine');
+    noise(.09, .14, 3600, 900);
+  },
+  slash: () => { noise(.16, .22, 5200, 1200); tone(1400, 300, .12, .08, 'triangle'); },
+  boom: () => { tone(160, 35, .45, .45, 'sine'); noise(.35, .3, 900, 120); },
+  pop: () => { tone(700 * T.pitch, 180, .12, .2, T.wave); tone(1100 * T.pitch, 500, .06, .07); },
+  sour: () => tone(200, 110, .22, .25, 'square'),
+  whoosh: () => { noise(.35, .28, 400, 3800); tone(300, 1200, .3, .1, 'triangle'); },
+  chime: () => { [0, 4, 7, 12].forEach((s, i) => tone(523.25 * Math.pow(2, s / 12) * T.pitch, 0, .22, .1, 'triangle', i * .07)); },
+  fanfare: () => { [0, 4, 7, 12, 16].forEach((s, i) => tone(392 * Math.pow(2, s / 12) * T.pitch, 0, .3, .12, T.wave, i * .08)); },
+  od: () => { [0, 7, 12, 19, 24].forEach((s, i) => tone(330 * Math.pow(2, s / 12) * T.pitch, 0, .35, .12, 'sawtooth', i * .05)); noise(.5, .25, 300, 4000); },
+  over: () => { for (let i = 0; i < 10; i++) tone((600 - i * 40) * T.pitch, 0, .12, .07, 'square', i * .07); }
+};
+function toggleMute() {
+  muted = !muted; store.set('bb.muted', muted);
+  if (master) master.gain.value = muted ? 0 : .42;
+  $('bSound').textContent = muted ? '🔇' : '🔊';
+  toast(muted ? 'Sound off' : 'Sound on');
+}
+
+/* ---------- Items ---------- */
+const mk = (kind, e, label, mb, x, y) => ({
+  kind, e, label, mb, x, y, vx: (Math.random() < .5 ? -1 : 1) * (40 + Math.random() * 50),
+  wf: 1 + Math.random() * 2, stuck: false, dead: false
+});
+function spawn() {
+  const r = run, q = Math.random(), x = rx(), y = -ch / 2 - 10;
+  let it;
+  if (q < .055 && r.t > 3) it = mk('bonus', '💎', 'Byte shard', 0, x, y);
+  else if (q < .175 && r.t > 4) { const g = pick(GOOD); it = mk('good', g[0], g[1], 0, x, y); }
+  else if (r.level >= 2 && q < .265) it = Math.random() < .5 ? mk('x', '❌', 'Fake close', 0, x, y) : mk('move', '🎈', 'Pop-up', 2.5, x, y);
+  else { const b = pick(BLOAT); it = mk('bloat', b[0], b[1], +(b[2] * (.7 + Math.random() * .6)).toFixed(1), x, y); }
+  items.push(it);
+}
+function wave() {
+  const r = run;
+  const extra = Math.random() < Math.min(.2 + r.level * .06, .5);
+  const n = extra ? 2 + (Math.random() < .5 ? 1 : 0) : 1;
+  for (let i = 0; i < n; i++) spawn();
+  r.spawnT = Math.max(.45, 1.5 - r.level * .12) * (.6 + Math.random() * .8);
+}
+function trap(x, y) {                               // the fake close button spawns two more bloat items
+  for (let i = 0; i < 2; i++) {
+    const b = pick(BLOAT);
+    items.push(mk('bloat', b[0], b[1], b[2], clamp(x + (i ? -cw * .6 : cw * .6), lo(), hi()), y));
+  }
+}
+function hit(x, y) {
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (Math.abs(x - it.x) <= cw / 2 + 6 && Math.abs(y - it.y) <= ch / 2 + 6) return it;
+  }
+  return null;
+}
+
+/* ---------- VFX ---------- */
+const BURST_SHAPE = { neon: 'spark', cosmic: 'star', comic: 'dot', fantasy: 'ember', synth: 'spark', multi: 'star' };
+function burst(x, y, c, n) {
+  const shape = BURST_SHAPE[T.id] || 'spark';
+  for (let i = 0; i < n && parts.length < 170; i++) {
+    const a = Math.random() * TAU, s = 120 + Math.random() * 260;
+    parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: 1, c, shape, sz: 2 + Math.random() * 3 });
+  }
+}
+const say = (s, x, y, c) => texts.push({ s, x, y, life: 1, c });
+function shockwave(x, y, c) {
+  rings.push({ x, y, r: 8, life: 1, c });
+  if (T.id === 'multi') rings.push({ x, y, r: 20, life: .8, c: '#ffffff' });
+}
+function slash(x, y) { slashes.push({ x, y, life: 1, ang: -.5 + Math.random() * .3 }); }
+function powBurst(x, y, word) { bursts.push({ x, y, t: 0, life: .7, word, c: T.c }); }
+function callout(text) { title = { s: text, t: 0 }; }
+const addHitStop = s => { if (!reduce) hitStop = Math.max(hitStop, s); };
+function fx(dt) {
+  for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; p.life -= dt * 1.7; if (p.life <= 0) parts.splice(i, 1); }
+  for (let i = rings.length - 1; i >= 0; i--) { const g = rings[i]; g.r += 280 * dt; g.life -= dt * 2.2; if (g.life <= 0) rings.splice(i, 1); }
+  for (let i = texts.length - 1; i >= 0; i--) { const s = texts[i]; s.y -= 46 * dt; s.life -= dt * 1.1; if (s.life <= 0) texts.splice(i, 1); }
+  for (let i = slashes.length - 1; i >= 0; i--) { slashes[i].life -= dt * 4; if (slashes[i].life <= 0) slashes.splice(i, 1); }
+  for (let i = bursts.length - 1; i >= 0; i--) { bursts[i].t += dt; if (bursts[i].t >= bursts[i].life) bursts.splice(i, 1); }
+  for (let i = trail.length - 1; i >= 0; i--) { trail[i].life -= dt * 3; if (trail[i].life <= 0) trail.splice(i, 1); }
+  if (title) { title.t += dt; if (title.t > 1.4) title = null; }
+  if (T.deco === 'embers' && embers.length < 36 && Math.random() < .5) embers.push({ x: Math.random() * W, y: H + 10, v: 30 + Math.random() * 60, s: 1 + Math.random() * 2, p: Math.random() * 6 });
+  for (let i = embers.length - 1; i >= 0; i--) { const e = embers[i]; e.y -= e.v * dt; e.x += Math.sin(clock * 2 + e.p) * 12 * dt; if (e.y < -10) embers.splice(i, 1); }
+  run.shake = Math.max(0, run.shake - dt * 18);
+  flashT = Math.max(0, flashT - dt);
+}
+
+/* ---------- Removal, powers, missions ---------- */
+function purge(i, color) {
+  const it = items[i]; items.splice(i, 1);
+  const pts = Math.round(it.mb * 10) * run.mult * (run.odT > 0 ? 2 : 1);
+  run.score += pts; run.cleared++;
+  burst(it.x, it.y, color, 8);
+  if (pts > 0) say('+' + pts, it.x, it.y, '#ffffff');
+}
+function awardMission(key) {
+  const r = run; if (r.done[key]) return;
+  const m = MISSIONS[key];
+  r.done[key] = true; r.score += m.bonus;
+  career.missions++; store.set('bb.career', career);
+  callout('MISSION · ' + m.name.toUpperCase());
+  say(`+${m.bonus}`, W / 2, H * .44, T.c);
+  toast(`Mission clear: ${m.name}`); flashT = .3; sfx.fanfare();
+  addHitStop(.08); shockwave(W / 2, H / 2, T.a);
+}
+function checkMissions() {
+  const r = run;
+  if (r.cleared >= 15) awardMission('clean');
+  if (r.mult >= 6) awardMission('combo');
+  if (r.shards >= 3) awardMission('shards');
+}
+function power(it) {
+  const r = run, x = it.x, y = it.y;
+  shockwave(x, y, T.b); sfx.whoosh(); burst(x, y, T.b, 18); r.shake = reduce ? 0 : 4; addHitStop(.05);
+  if (it.label === 'Minify') {
+    for (const b of items) if (b.kind === 'bloat' || b.kind === 'move') b.mb = +(b.mb * .5).toFixed(1);
+    say('minified · weight halved', x, y, T.b);
+  } else if (it.label === 'Tree-shake') {
+    let n = 0;
+    for (let i = items.length - 1; i >= 0; i--) {
+      const b = items[i];
+      if ((b.kind === 'bloat' || b.kind === 'move') && Math.abs(b.y - y) < ch * .6) { purge(i, T.a); n++; }
+    }
+    say('row cleared ×' + n, x, y, T.b);
+  } else if (it.label === 'Lazy-load') {
+    r.slow = 6; say('lazy-load · 6s', x, y, T.b);
+  } else if (it.label === 'Magnet') {
+    let n = 0;
+    for (let i = items.length - 1; i >= 0; i--) { const b = items[i]; if (b.kind === 'bloat' || b.kind === 'move') { purge(i, T.b); n++; } }
+    say('magnet ×' + n, x, y, T.b);
+  } else if (it.label === 'Nuke') {
+    let n = 0;
+    for (let i = items.length - 1; i >= 0; i--) { const b = items[i]; if (b.kind === 'bloat' || b.kind === 'move' || b.kind === 'x') { purge(i, T.a); n++; } }
+    flashT = .6; sfx.boom(); addHitStop(.12); powBurst(x, y, 'NUKE!'); say('nuke ×' + n, x, y, T.a);
+  } else if (it.label === 'Shield') {
+    r.shield = 10; say('shield · 10s', x, y, T.b);
+  }
+  checkMissions();
+}
+function remove(it) {
+  const i = items.indexOf(it); if (i < 0) return;
+  items.splice(i, 1);
+  const r = run, x = it.x, y = it.y;
+  if (it.kind === 'good') {
+    r.score = Math.max(0, r.score - 150); r.combo = 0; r.comboT = 0; r.mult = 1;
+    r.shake = reduce ? 2 : 9; sfx.sour(); say('−150 oops', x, y, '#ff8a9b'); burst(x, y, '#ff6b7f', 12);
+    return;
+  }
+  if (it.kind === 'x') { trap(x, y); sfx.pop(); burst(x, y, '#ffb703', 10); say('trap! +2 bloat', x, y, '#ffd166'); return; }
+  if (it.kind === 'bonus') {
+    r.shards++; r.cleared++; r.score += 250;
+    burst(x, y, '#ffd166', 22); say('BYTE SHARD +250', x, y, '#ffd166'); sfx.chime(); checkMissions();
+    shockwave(x, y, '#ffd166'); return;
+  }
+  if (it.kind === 'power') { power(it); r.score += 50; return; }
+
+  // Bloat or pop-up: the main satisfying loop
+  r.combo = r.comboT > 0 ? r.combo + 1 : 1; r.comboT = 1.2;
+  r.mult = Math.min(1 + Math.floor(r.combo / 3), 6);
+  r.bestCombo = Math.max(r.bestCombo, r.combo);
+  const od = r.odT > 0 ? 2 : 1;
+  const pts = Math.round(it.mb * 10) * r.mult * od;
+  r.score += pts; r.cleared++;
+  if (r.odT <= 0) r.od = Math.min(100, r.od + 3 + r.mult);
+  if (r.od >= 100 && r.odT <= 0 && !r.readyCalled) { r.readyCalled = true; toast('OVERDRIVE READY · press E'); }
+
+  sfx.hit(r.combo);
+  slash(x, y); burst(x, y, T.a, 12); shockwave(x, y, T.b);
+  say('+' + pts, x, y, '#ffffff');
+  if (T.deco === 'dots' || r.combo % 3 === 0) powBurst(x, y, pick(T.pow));
+  if (CALLOUTS[r.combo]) { callout(CALLOUTS[r.combo]); sfx.boom(); addHitStop(.06); }
+  if (it.mb >= 6) { addHitStop(.035); r.shake = Math.max(r.shake, reduce ? 1 : 5); }
+  checkMissions();
+}
+function swipe(x0, y0, x1, y1) {
+  const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 8));
+  for (let i = 1; i <= n; i++) {
+    const x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n;
+    trail.push({ x, y, life: 1 });
+    const it = hit(x, y);
+    if (it && it.kind !== 'good') remove(it);
+  }
+}
+function activateOD() {
+  const r = run;
+  if (state !== 'play' || r.od < 100 || r.odT > 0) return;
+  r.od = 0; r.odT = 7; r.readyCalled = false;
+  sfx.od(); flashT = .5; callout('OVERDRIVE!'); addHitStop(.1);
+  shockwave(W / 2, H / 2, T.c); shockwave(W / 2, H / 2, T.a);
+}
+
+/* ---------- Game flow ---------- */
+function setState(s) {
+  state = s; body.dataset.state = s;
+  const p = $('bPause');
+  p.textContent = s === 'paused' ? '▶' : '⏸';
+  p.setAttribute('aria-label', s === 'paused' ? 'Resume' : 'Pause');
+}
+function clearField() { items = []; parts = []; texts = []; rings = []; slashes = []; bursts = []; trail = []; title = null; hitStop = 0; }
+function startRun() {
+  unlock();
+  run = newRun(); clearField();
+  flashT = .25; setState('play');
+  callout(MODES[mode].name.toUpperCase());
+  sfx.chime();
+}
+function endRun() {
+  if (state !== 'play') return;
+  const r = run, m = MODES[mode], isBest = r.score > best && r.score > 0;
+  if (isBest) { best = r.score; store.set('bb.best', best); }
+  career.runs++; career.purged += r.cleared; career.totalScore += r.score;
+  career.bestCombo = Math.max(career.bestCombo, r.bestCombo);
+  if (mode === 'blitz') career.bestBlitz = Math.max(career.bestBlitz, r.score);
+  store.set('bb.career', career);
+  setState('over'); endAt = performance.now();
+  sfx.over(); flashT = .5; r.shake = reduce ? 2 : 14; title = null; hitStop = 0;
+  if (humG) humG.gain.setTargetAtTime(0, ac.currentTime, .1);
+  $('oScore').textContent = r.score.toLocaleString();
+  $('oRank').textContent = rank(r.score);
+  $('oCl').textContent = r.cleared;
+  $('oCo').textContent = '×' + r.bestCombo;
+  $('oSh').textContent = r.shards;
+  $('oMs').textContent = Object.keys(r.done).length;
+  $('oNote').textContent = (isBest ? '🏆 New personal best. ' : '') +
+    `${m.name} run · ${fmtT(r.t)} · ${T.name}. Page file is about ${pageKB()} KB.`;
+  lastShare = `I cleared ${r.cleared} bloat items in Bloat Buster (${m.name}) with a score of ${r.score}. 100KB Jam 🗑️`;
+}
+function quitToMenu() { run = newRun(); clearField(); setState('menu'); }
+function togglePause() {
+  if (state === 'play') setState('paused');
+  else if (state === 'paused') setState('play');
+}
+
+/* ---------- Simulation ---------- */
+function step(dt) {
+  const r = run, m = MODES[mode];
+  r.t += dt;
+  if (m.limit && r.t >= m.limit) return endRun();
+  r.level = Math.min(8, Math.floor(r.t / 18));
+  r.lag = clamp((r.load / m.cap - .5) / .35, 0, 1);
+  const stall = r.lag > 0 && Math.random() < r.lag * .25;
+  const odOn = r.odT > 0;
+  if (odOn) { r.odT = Math.max(0, r.odT - dt); if (r.odT <= 0) callout('OVERDRIVE OFF'); }
+  const ts = (r.slow > 0 ? .45 : 1) * m.rate * (odOn ? .75 : 1);
+  if (r.slow > 0) r.slow -= dt;
+  if (r.comboT > 0) { r.comboT -= dt; if (r.comboT <= 0) { r.combo = 0; r.mult = 1; } }
+  if (r.shield > 0) r.shield = Math.max(0, r.shield - dt);
+
+  r.spawnT -= dt * ts; if (r.spawnT <= 0) wave();
+  r.powerT -= dt;
+  if (r.powerT <= 0) { const p = pick(POWER); items.push(mk('power', p[0], p[1], 0, rx(), -ch / 2 - 10)); r.powerT = 13 + Math.random() * 6; }
+
+  const speed = (40 + r.level * 10) * (r.slow > 0 ? .45 : 1) * m.rate, d = stall ? 0 : dt;
+  for (const it of items) {
+    if (it.stuck) continue;
+    if (it.kind === 'move') {
+      it.x += it.vx * d;
+      if (it.x < lo() || it.x > hi()) { it.vx = -it.vx; it.x = clamp(it.x, lo(), hi()); }
+    }
+    it.y += speed * d;
+    if (it.y >= FLOOR) {
+      if (it.kind === 'bloat' || it.kind === 'move') { it.stuck = true; it.y = FLOOR - ch * .35 - Math.random() * ch * .3; }
+      else it.dead = true;
+    }
+  }
+  items = items.filter(it => !it.dead);
+
+  r.load = 0;
+  for (const it of items) if (it.kind === 'bloat' || it.kind === 'move') r.load += it.mb;
+  const cap = m.cap;
+  if (r.load > cap) {
+    if (r.shield > 0) {                              // a Shield vaporises the heaviest bloat
+      while (r.load > cap) {
+        let hv = null;
+        for (const it of items) if ((it.kind === 'bloat' || it.kind === 'move') && (!hv || it.mb > hv.mb)) hv = it;
+        if (!hv) break;
+        items.splice(items.indexOf(hv), 1); r.load -= hv.mb; burst(hv.x, hv.y, T.b, 10);
+      }
+      awardMission('survivor');
+    } else return endRun();
+  }
+  if (r.load / cap > .85) r.shake = Math.max(r.shake, reduce ? 1 : 4);
+
+  if (ac && hum) {
+    const f = clamp(r.load / cap, 0, 1), n = ac.currentTime;
+    hum.frequency.setTargetAtTime(90 + f * 170, n, .3);
+    humG.gain.setTargetAtTime(muted ? 0 : .02 + f * .06, n, .3);
+  }
+}
+
+/* ---------- Rendering ---------- */
+function rr(x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  ctx.beginPath(); ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+const sub = it => (it.kind === 'bloat' || it.kind === 'move') ? `+${it.mb.toFixed(1)} MB`
+  : it.kind === 'good' ? 'keep!' : it.kind === 'x' ? 'spawns more' : it.kind === 'bonus' ? '+250 bonus' : 'tap me';
+
+function drawCard(it, alpha = 1, rot = 0) {
+  const st = STYLE[it.kind];
+  const edge = st.s || T.a;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(it.x, it.y); ctx.rotate(rot);
+  rr(-cw / 2, -ch / 2 + 4, cw, ch, 14); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fill();
+  rr(-cw / 2, -ch / 2, cw, ch, 14); ctx.fillStyle = st.f; ctx.fill();
+  ctx.lineWidth = st.lw; ctx.strokeStyle = edge; ctx.globalAlpha = alpha * (st.s ? 1 : .6); ctx.stroke();
+  ctx.globalAlpha = alpha;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#1b2033';
+  ctx.font = `${Math.round(ch * .36)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui,sans-serif`;
+  ctx.fillText(it.e, 0, -ch * .2);
+  ctx.font = '600 11px system-ui,sans-serif';
+  ctx.fillText(it.label, 0, ch * .14, cw - 14);
+  ctx.font = '700 10px system-ui,sans-serif';
+  ctx.fillStyle = it.kind === 'good' ? '#07815b' : it.kind === 'bonus' ? '#8a6100' : '#5b6480';
+  ctx.fillText(sub(it), 0, ch * .31);
+  ctx.restore();
+}
+
+function drawBg() {
+  ctx.fillStyle = bgG; ctx.fillRect(0, 0, W, H);
+  switch (T.deco) {
+    case 'stars':
+      for (const s of stars) {
+        ctx.globalAlpha = .35 + .35 * Math.sin(clock * 2 + s.p);
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(s.x, s.y, s.s, 0, TAU); ctx.fill();
+      }
+      ctx.globalAlpha = 1; break;
+    case 'grid': {                                  // synthwave floor
+      const hz = H * .6, step = 26, off = (clock * 30) % step;
+      ctx.strokeStyle = 'rgba(255,79,200,.22)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let y = hz + off; y < H; y += step * (1 + (y - hz) / H * 1.6)) { ctx.moveTo(0, y); ctx.lineTo(W, y); }
+      for (let i = -12; i <= 12; i++) { ctx.moveTo(W / 2, hz); ctx.lineTo(W / 2 + i * W / 8, H); }
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(85,255,196,.12)'; ctx.fillRect(0, hz - 1, W, 2); break;
+    }
+    case 'scan': case 'dots':
+      if (pat) { ctx.fillStyle = pat; ctx.fillRect(0, 0, W, H); } break;
+  }
+  if (T.id === 'comic') { ctx.strokeStyle = 'rgba(255,221,0,.08)'; ctx.lineWidth = 40; ctx.beginPath(); ctx.moveTo(-20, H * .25); ctx.lineTo(W + 20, H * .1); ctx.stroke(); }
+}
+
+function drawPage() {
+  const x = 10, y = FLOOR + 6, w = W - 20, h = H - y + 30;
+  ctx.fillStyle = pageG; rr(x, y, w, h, 20); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.6)'; rr(x + 16, y + 16, Math.min(w * .5, 240), 16, 8); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,.22)'; rr(x + 16, y + 40, Math.min(w * .4, 190), 10, 5); ctx.fill();
+  ctx.fillStyle = T.b; rr(x + 16, y + 58, Math.min(w * .28, 110), 16, 8); ctx.fill();
+  const tw = (w - 44) / 3;
+  for (let i = 0; i < 3; i++) { ctx.fillStyle = 'rgba(255,255,255,.08)'; rr(x + 16 + i * (tw + 6), y + 84, tw, 34, 10); ctx.fill(); }
+  ctx.fillStyle = 'rgba(220,226,255,.7)'; ctx.font = '600 11px system-ui,sans-serif'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  ctx.fillText('minimal.example', x + w - 16, y + 24);
+}
+
+function drawPow(b) {                               // comic starburst with a word
+  const k = b.t / b.life, s = Math.min(1, k * 7) * (1 + Math.max(0, .15 - k) * 2), a = 1 - Math.max(0, (k - .6) / .4);
+  ctx.save(); ctx.translate(b.x, b.y - 10); ctx.rotate(-.12); ctx.scale(s, s); ctx.globalAlpha = Math.max(0, a);
+  ctx.beginPath();
+  for (let i = 0; i < 22; i++) {
+    const rad = i % 2 ? 22 : 38, an = i / 22 * TAU;
+    ctx.lineTo(Math.cos(an) * rad, Math.sin(an) * rad * .75);
+  }
+  ctx.closePath(); ctx.fillStyle = b.c; ctx.fill(); ctx.lineWidth = 3; ctx.strokeStyle = '#111'; ctx.stroke();
+  ctx.fillStyle = '#111'; ctx.font = '900 16px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(b.word, 0, 1);
+  ctx.restore();
+}
+
+function drawSpeedLines(m) {                        // radial speed lines at high combo
+  ctx.save(); ctx.translate(W / 2, H * .42); ctx.rotate(clock * .6);
+  ctx.strokeStyle = T.b; ctx.globalAlpha = Math.min(.35, (m - 2) * .06); ctx.lineWidth = 2;
+  ctx.beginPath();
+  const r1 = Math.max(W, H) * .3, r2 = Math.max(W, H) * .8;
+  for (let i = 0; i < 18; i++) {
+    const a = i / 18 * TAU;
+    ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2);
+  }
+  ctx.stroke(); ctx.restore();
+}
+
+function draw() {
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const s = run.shake > .2 ? run.shake : 0;
+  ctx.save();
+  if (s) ctx.translate((Math.random() - .5) * s, (Math.random() - .5) * s);
+  drawBg();
+
+  if (T.deco === 'embers') {
+    ctx.fillStyle = T.a;
+    for (const e of embers) { ctx.globalAlpha = .6; ctx.beginPath(); ctx.arc(e.x, e.y, e.s, 0, TAU); ctx.fill(); }
+    ctx.globalAlpha = 1;
+  }
+  if (state === 'play' && run.mult >= 3) drawSpeedLines(run.mult);
+  if (state === 'play' && run.odT > 0) {            // overdrive colour wash
+    ctx.fillStyle = `hsla(${(clock * 120) % 360},90%,60%,.08)`; ctx.fillRect(0, 0, W, H);
+  }
+
+  drawPage();
+  if (state === 'menu') {
+    for (const d of DEMO) {
+      drawCard({ kind: d[3], e: d[0], label: d[1], mb: d[2], x: W * d[4], y: H * d[5] + Math.sin(clock * 1.3 + d[4] * 9) * 6 },
+        .9, Math.sin(clock + d[4]) * .04);
+    }
+  } else {
+    for (const it of items) drawCard(it, 1, it.stuck ? 0 : Math.sin(clock * it.wf) * .05);
+  }
+
+  for (const p of trail) {                          // swipe trail
+    ctx.globalAlpha = p.life * .6;
+    ctx.fillStyle = run.odT > 0 ? `hsl(${(clock * 200 + p.x) % 360},100%,70%)` : T.b;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 4 * p.life + 1, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  for (const sl of slashes) {                       // anime-style slash
+    const L = 70 * (1 - sl.life * .5);
+    ctx.save(); ctx.translate(sl.x, sl.y); ctx.rotate(sl.ang); ctx.globalAlpha = Math.max(0, sl.life);
+    ctx.strokeStyle = T.a; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+
+  for (const p of parts) {
+    ctx.globalAlpha = clamp(p.life, 0, 1); ctx.fillStyle = p.c; ctx.strokeStyle = p.c;
+    if (p.shape === 'spark') { ctx.lineWidth = p.sz * .7; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - p.vx * .03, p.y - p.vy * .03); ctx.stroke(); }
+    else if (p.shape === 'dot') { ctx.fillRect(p.x - p.sz, p.y - p.sz, p.sz * 2, p.sz * 2); }
+    else { ctx.beginPath(); ctx.arc(p.x, p.y, p.sz * .8, 0, TAU); ctx.fill(); }
+  }
+  for (const g of rings) { ctx.globalAlpha = clamp(g.life, 0, 1) * .9; ctx.strokeStyle = g.c; ctx.lineWidth = 2 + 3 * g.life; ctx.beginPath(); ctx.arc(g.x, g.y, g.r, 0, TAU); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+  for (const b of bursts) drawPow(b);
+
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.font = '800 15px system-ui,sans-serif';
+  for (const t of texts) { ctx.globalAlpha = clamp(t.life, 0, 1); ctx.fillStyle = t.c; ctx.fillText(t.s, t.x, t.y); }
+  ctx.globalAlpha = 1;
+
+  if (title) {                                      // big callout banner
+    const k = title.t, a = clamp(1 - (k - 1) / .4, 0, 1), sc = 1 + Math.max(0, .25 - k) * 3;
+    ctx.save(); ctx.translate(W / 2, H * .3); ctx.scale(sc, sc); ctx.globalAlpha = a;
+    ctx.font = `900 ${clamp(W * .09, 28, 52)}px system-ui,sans-serif`;
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.6)'; ctx.strokeText(title.s, 0, 0);
+    ctx.fillStyle = T.c; ctx.fillText(title.s, 0, 0);
+    ctx.restore(); ctx.globalAlpha = 1;
+  }
+
+  const f = run.load / MODES[mode].cap;
+  if (state === 'play' && f > .85) { ctx.fillStyle = `rgba(239,71,111,${Math.min(.35, (f - .85) * 2)})`; ctx.fillRect(0, 0, W, H); }
+  if (flashT > 0) { ctx.fillStyle = `rgba(255,255,255,${flashT * .3})`; ctx.fillRect(0, 0, W, H); }
+  ctx.restore();
+
+  if (state === 'play' && run.lag > .25) {          // loading spinner that spins faster as the page struggles
+    ctx.save(); ctx.translate(W - 22, 22); ctx.rotate(clock * (4 + run.lag * 12));
+    ctx.strokeStyle = '#9aa4cf'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU * .75); ctx.stroke(); ctx.restore();
+  }
+}
+
+function hud() {
+  const r = run, m = MODES[mode], f = clamp(r.load / m.cap, 0, 1);
+  setText('hScore', r.score.toLocaleString());
+  setText('hBest', best.toLocaleString());
+  setText('hTimeL', m.limit ? 'Left' : 'Time');
+  setText('hTime', m.limit ? Math.max(0, Math.ceil(m.limit - r.t)) + 's' : fmtT(r.t));
+  setText('mLabel', `Page weight ${r.load.toFixed(1)} / ${m.cap} MB` +
+    (r.shield > 0 ? ` · 🛡 ${Math.ceil(r.shield)}s` : '') + (r.lag > .3 ? ' · loading…' : ''));
+  setText('mCombo', r.mult > 1 ? `Combo ×${r.mult} · ${r.combo}` : r.combo > 1 ? `${r.combo} hits` : '');
+  const fill = $('mFill');
+  fill.style.transform = `scaleX(${Math.max(.02, f)})`;
+  fill.dataset.level = f < .6 ? 'ok' : f < .85 ? 'warn' : 'bad';
+  const od = $('odBtn');
+  setText('odBtn', r.odT > 0 ? `OVERDRIVE ${Math.ceil(r.odT)}s` : `OVERDRIVE ${Math.floor(r.od)}%`);
+  od.disabled = !(state === 'play' && r.od >= 100 && r.odT <= 0);
+  od.classList.toggle('ready', r.od >= 100 && r.odT <= 0);
+  od.classList.toggle('active', r.odT > 0);
+}
+
+function frame(ts) {
+  const dt = last ? Math.min((ts - last) / 1000, .05) : 0;
+  last = ts; clock += dt;
+  let sdt = dt;
+  if (hitStop > 0) { hitStop -= dt; sdt = 0; }     // hit-stop freezes the simulation briefly; effects keep moving
+  if (state === 'play') step(sdt);
+  fx(dt);
+  draw();
+  hud();
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Input ---------- */
+const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+cv.addEventListener('pointerdown', e => {
+  unlock();
+  if (state === 'menu') { startRun(); return; }
+  if (state !== 'play') return;
+  cv.setPointerCapture(e.pointerId); dragging = true;
+  const p = pos(e); lx = p.x; ly = p.y;
+  const it = hit(p.x, p.y); if (it) remove(it);
+});
+cv.addEventListener('pointermove', e => {
+  if (!dragging || state !== 'play') return;
+  const p = pos(e); swipe(lx, ly, p.x, p.y); lx = p.x; ly = p.y;
+});
+const stopDrag = () => { dragging = false; };
+cv.addEventListener('pointerup', stopDrag);
+cv.addEventListener('pointercancel', stopDrag);
+
+addEventListener('keydown', e => {
+  if (!$('sheet').hidden) { if (e.key === 'Escape') closeSheet(); return; }
+  const k = e.key.toLowerCase();
+  if (e.code === 'Space') {
+    e.preventDefault(); if (e.repeat) return; unlock();
+    if (state === 'menu') startRun();
+    else if (state === 'over' && performance.now() - endAt > 700) startRun();
+    else togglePause();
+  } else if (k === 'escape' || k === 'p') {
+    if (state === 'play' || state === 'paused') togglePause();
+  } else if (k === 'm') toggleMute();
+  else if (k === 'e') activateOD();
+  else if (k === 't' && state !== 'play') cycleTheme();
+});
+document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') setState('paused'); });
+
+/* ---------- Buttons ---------- */
+function syncMode() {
+  document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  $('modeDesc').textContent = MODES[mode].desc;
+}
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  mode = b.dataset.mode; store.set('bb.mode', mode); syncMode();
+}));
+$('bStart').addEventListener('click', () => { unlock(); startRun(); });
+$('bTheme2').addEventListener('click', () => { unlock(); cycleTheme(); });
+$('bTheme').addEventListener('click', () => { unlock(); cycleTheme(); });
+$('odBtn').addEventListener('click', activateOD);
+$('bPause').addEventListener('click', () => { if (state === 'menu' || state === 'over') toast('Start a run first'); else togglePause(); });
+$('bSound').addEventListener('click', () => { unlock(); toggleMute(); });
+$('bResume').addEventListener('click', togglePause);
+$('bQuit').addEventListener('click', quitToMenu);
+$('bMenu').addEventListener('click', quitToMenu);
+$('bAgain').addEventListener('click', () => { unlock(); startRun(); });
+$('bShare').addEventListener('click', () => copyText(lastShare));
+
+/* ---------- Clipboard & toast ---------- */
+function legacyCopy(txt) {
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false; try { ok = document.execCommand('copy'); } catch {}
+  ta.remove(); toast(ok ? 'Copied to clipboard' : 'Copy not available here');
+}
+function copyText(txt) {
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(txt).then(() => toast('Copied to clipboard'), () => legacyCopy(txt));
+  } else legacyCopy(txt);
+}
+function toast(m) {
+  const el = $('toast'); el.textContent = m; el.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('on'), 1600);
+}
+
+/* ---------- Sheets ---------- */
+const row = (name, note, val) => `<div class="item"><div><b>${name}</b><small>${note}</small></div>${val == null ? '' : `<span class="val">${val}</span>`}</div>`;
+const SHEETS = {
+  missions: () => ({
+    eye: 'Challenge board', title: 'Missions',
+    html: `<p class="muted" style="margin-bottom:14px">Complete these during any run. Each one pays a bonus into that run's score, once per run.</p>` +
+      Object.values(MISSIONS).map(m => `<div class="item"><div><b>${m.name}</b><small>${m.rule}</small></div><span class="pill">+${m.bonus}</span></div>`).join('') +
+      `<p class="muted" style="margin-top:12px">Missions completed across all runs: <b>${career.missions}</b></p>`
+  }),
+  career: () => ({
+    eye: 'Player profile', title: 'Career archive',
+    html: row('Runs played', 'Completed runs on this device', career.runs) +
+      row('Bloat purged', 'Items deleted across all runs', career.purged.toLocaleString()) +
+      row('Total score', 'Points earned across all runs', career.totalScore.toLocaleString()) +
+      row('Personal best', 'Highest single-run score', best.toLocaleString()) +
+      row('Best combo', 'Longest chain in one run', career.bestCombo + ' hits') +
+      row('Best Blitz', '75-second sprint record', career.bestBlitz.toLocaleString()) +
+      row('Missions cleared', 'All-time mission completions', career.missions) +
+      `<p class="muted" style="margin:12px 0 6px">Saved locally in this browser. Clearing site data resets it.</p>
+       <button class="btn" data-act="reset" type="button">Reset archive</button>`
+  }),
+  guide: () => ({
+    eye: 'Field guide', title: 'How to play',
+    html: row('👆 Tap or swipe', 'Delete bloat. Drag across several to chain a combo.') +
+      row('🟢 Protect content', 'Green cards are real page content. Tapping one costs 150 points. Swipes pass over them.') +
+      row('❌ Fake close', 'Looks harmless, but spawns two more bloat items. Avoid it.') +
+      row('⚡ Overdrive', 'Each clean hit fills the meter. At 100%, press OVERDRIVE (or E) for 7 seconds of double points.') +
+      row('🔵 Power-ups', 'Minify, Tree-shake, Lazy-load, Magnet, Nuke and Shield.') +
+      row('💎 Byte shards', 'Rare drops worth +250 points.') +
+      row('🎨 Styles', 'Six looks, each with its own visuals and sound: Anime Neon, Cosmic Hero, Comic Halftone, Dark Fantasy, Synthwave and Multiverse. Change with the Style button or T.') +
+      `<p class="muted" style="margin-top:12px">Keyboard: Space starts or pauses · Esc or P pauses · M mutes · E overdrive · T style.</p>
+       <p class="muted" style="margin-top:8px">Track 1 (100KB Club) and Track 3 (Offline Survival). One file, zero network requests, all sound made in the browser. Current size is about <b>${pageKB()} KB</b>.</p>`
+  })
+};
+function openSheet(kind) {
+  const S = SHEETS[kind]();
+  $('shE').textContent = S.eye; $('shT').textContent = S.title; $('shB').innerHTML = S.html;
+  $('sheet').hidden = false;
+}
+function closeSheet() { $('sheet').hidden = true; }
+document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.open)));
+$('shX').addEventListener('click', closeSheet);
+$('sheet').addEventListener('pointerdown', e => { if (e.target === $('sheet')) closeSheet(); });
+$('shB').addEventListener('click', e => {
+  if (e.target.dataset.act !== 'reset') return;
+  if (!confirm('Erase your career stats and personal best?')) return;
+  career = { runs: 0, purged: 0, totalScore: 0, bestCombo: 0, bestBlitz: 0, missions: 0 };
+  best = 0; store.set('bb.career', career); store.set('bb.best', best);
+  openSheet('career');
+});
+
+/* ---------- Boot ---------- */
+$('bSound').textContent = muted ? '🔇' : '🔊';
+syncMode(); setState('menu'); hud();
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
