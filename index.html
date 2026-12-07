@@ -93,7 +93,18 @@ body[data-state=play] .dock{display:none}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 84px);transform:translate(-50%,10px);opacity:0;pointer-events:none;
   padding:10px 16px;border-radius:99px;background:#171c40;border:1px solid var(--line);font-size:13px;font-weight:600;transition:opacity .3s,transform .3s;z-index:20;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:480px){                              /* phones: keep the HUD and dock inside the screen */
+  .brand small{display:none}
+  .stats{gap:5px}
+  .stat{min-width:0;padding:5px 7px}
+  .stat b{font-size:14px}
+  .ib{width:34px;height:34px}
+  .od{padding:4px 7px;font-size:10px}
+  .dock{gap:6px;padding:8px 10px 10px}
+  .dock button{font-size:11px;padding:10px 2px}
+}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.guide-intro{padding:12px;border:1px solid rgba(98,246,255,.25);border-radius:14px;background:rgba(98,246,255,.07);margin-bottom:12px}.guide-intro>b{display:block;margin-bottom:5px}.guide-intro .btn{margin-top:10px}.guide-heading{font-size:16px;margin:18px 0 6px}.effect-guide{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}.effect-guide>div{min-width:0}.effect-guide b{display:block;font-size:13px}.effect-guide small{display:block;color:var(--muted);font-size:11px;line-height:1.45;margin-top:3px}.effect-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;flex:none;font-size:18px;border:1px solid rgba(255,255,255,.15)}.effect-0{background:rgba(255,79,184,.16);box-shadow:inset 0 0 14px rgba(255,79,184,.12)}.effect-1{background:rgba(98,246,255,.15)}.effect-2{background:rgba(255,209,102,.16)}.effect-3{background:rgba(141,255,138,.14)}.effect-4{background:rgba(173,139,255,.16)}.effect-5{background:rgba(255,115,75,.16)}
 </style>
 </head>
 <body data-state="menu">
@@ -126,12 +137,17 @@ body[data-state=play] .dock{display:none}
         <div class="eyebrow">Minimalist Hack · Track 1 &amp; Track 3</div>
         <h1>Delete the bloat.<br>Keep the page light.</h1>
         <p class="muted" id="modeDesc"></p>
+        <label class="hint" for="fighterName" style="display:block;text-align:left;margin:12px 0 5px">Your fighter name</label>
+        <input id="fighterName" maxlength="16" autocomplete="nickname" placeholder="Enter your name" value="Blade" style="width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:rgba(5,8,24,.72);color:var(--ink);font:600 15px system-ui;outline:none;margin-bottom:10px">
         <div class="seg" role="group" aria-label="Game mode">
           <button type="button" data-mode="classic">Classic</button>
           <button type="button" data-mode="blitz">Blitz 75s</button>
           <button type="button" data-mode="zen">Zen</button>
         </div>
         <button class="btn primary big" id="bStart" type="button">Start run <kbd>Space</kbd></button>
+        <button class="btn" id="bTrain" type="button">🥋 Training · learn every technique</button>
+        <button class="btn" data-open="loadout" type="button">⚔ Attack bar · pick up to 5</button>
+        <button class="btn" data-open="coop" type="button">👥 Co-op with a friend</button>
         <button class="btn" id="bTheme2" type="button">🎨 Style: <span id="themeLbl">Anime Neon</span></button>
         <p class="hint">Tap bloat to delete. Swipe to clear several. Fill the OVERDRIVE meter for double points. Green cards are real content: leave them alone.</p>
       </div>
@@ -143,6 +159,7 @@ body[data-state=play] .dock{display:none}
         <h2>Take a breath</h2>
         <p class="muted" style="margin-top:10px">Your run is frozen. The page will wait for you.</p>
         <button class="btn primary" id="bResume" type="button">Resume</button>
+        <button class="btn" data-open="training" type="button">📖 Techniques</button>
         <button class="btn" id="bQuit" type="button">Quit to menu</button>
       </div>
     </section>
@@ -160,6 +177,7 @@ body[data-state=play] .dock{display:none}
         </div>
         <p class="note" id="oNote"></p>
         <button class="btn primary big" id="bAgain" type="button">Play again</button>
+        <button class="btn" id="bCred" type="button">Credits</button>
         <div class="row2">
           <button class="btn" id="bShare" type="button">Copy score</button>
           <button class="btn" id="bMenu" type="button">Menu</button>
@@ -208,6 +226,7 @@ const setText = (id, v) => { const el = $(id); if (el.textContent !== v) el.text
 
 /* ---------- Content ---------- */
 const MODES = {
+  training: { name: 'Training', cap: 999, rate: .6, limit: 0, desc: 'No game over. Power-ups come often. Try every technique; the tracker ticks each one off.' },
   classic: { name: 'Classic', cap: 60, rate: 1, limit: 0, desc: 'Keep the page under 60 MB for as long as you can.' },
   blitz:   { name: 'Blitz',   cap: 60, rate: 1.3, limit: 75, desc: 'A 75-second sprint. Faster spawns, bigger score chase.' },
   zen:     { name: 'Zen',     cap: 90, rate: .7, limit: 0, desc: 'A slower pace and a 90 MB ceiling. Practice clean swipes and combos.' }
@@ -225,11 +244,26 @@ const BLOAT = [['🍪', 'Cookie banner', 1.2], ['📺', 'Autoplay video', 6.5], 
   ['📦', '17 frameworks', 9.8], ['🖼️', '8 MB hero image', 8], ['💬', 'Chat widget', 3.4],
   ['🕵️', 'Ad tracker', 1.8], ['⛏️', 'Crypto miner', 5.5]];
 const GOOD = [['📰', 'Headline'], ['🛒', 'Buy button'], ['🔹', '2 KB logo']];
-const POWER = [['🗜️', 'Minify'], ['🌲', 'Tree-shake'], ['🦥', 'Lazy-load'], ['🧲', 'Magnet'], ['💣', 'Nuke'], ['🛡️', 'Shield']];
+const POWER = [['🗜️', 'Minify'], ['🌲', 'Tree-shake'], ['🦥', 'Lazy-load'], ['🧲', 'Magnet'], ['💣', 'Nuke'], ['🛡️', 'Shield'], ['🗡️', 'Enry Sword']];
+const POWER_STYLE = {
+  'Minify': { c:'#57d8ff', bg:'#092c42', mark:'↘', shape:'shrink' },
+  'Tree-shake': { c:'#80f28a', bg:'#12351e', mark:'✣', shape:'leaf' },
+  'Lazy-load': { c:'#c2a6ff', bg:'#25183f', mark:'⌛', shape:'clock' },
+  'Magnet': { c:'#ff6c9d', bg:'#40162b', mark:'∩', shape:'magnet' },
+  'Nuke': { c:'#ff963e', bg:'#45200c', mark:'✹', shape:'blast' },
+  'Shield': { c:'#69ffad', bg:'#10392d', mark:'⬡', shape:'shield' },
+  'Enry Sword': { c:'#ffe16b', bg:'#40330d', mark:'⚔', shape:'blade' }
+};
+const ATTACK_STYLE = {
+  storm:{c:'#ffe36b',icon:'ϟ',kind:'bolt'}, flare:{c:'#ff9b35',icon:'☼',kind:'sun'}, chain:{c:'#79f2b0',icon:'⛓',kind:'chain'},
+  eye:{c:'#ff526c',icon:'◉',kind:'eye'}, ki:{c:'#69dfff',icon:'✺',kind:'orb'}, whirl:{c:'#b99aff',icon:'◌',kind:'spin'},
+  frost:{c:'#8beaff',icon:'❄',kind:'ice'}, clones:{c:'#c5a5ff',icon:'◇',kind:'clone'}, dome:{c:'#72ffb3',icon:'⬡',kind:'dome'}, enry:{c:'#ffe17a',icon:'⚔',kind:'sword'}
+};
 const STYLE = {
   bloat: { f: '#fff0f5', lw: 1.5 }, move: { f: '#f1edff', lw: 1.5 },
   good: { f: '#e9fdf5', s: '#06d6a0', lw: 2.5 }, x: { f: '#fff6e0', lw: 1.5 },
-  bonus: { f: '#fff9dc', s: '#ffd166', lw: 2.5 }, power: { f: '#e8f6ff', lw: 2 }
+  bonus: { f: '#fff9dc', s: '#ffd166', lw: 2.5 }, power: { f: '#e8f6ff', lw: 2 },
+  box: { f: '#fff3e0', s: '#ff7a1a', lw: 2.5 }
 };
 const MISSIONS = {
   clean:    { name: 'Clean sweep',    rule: 'Clear 15 items in one run',            bonus: 300 },
@@ -254,12 +288,141 @@ let T = THEMES[ti];
 /* ---------- Runtime state ---------- */
 const newRun = () => ({ t: 0, score: 0, cleared: 0, shards: 0, combo: 0, comboT: 0, mult: 1, bestCombo: 0,
   level: 0, spawnT: .6, powerT: 9, shield: 0, slow: 0, shake: 0, lag: 0, load: 0, done: {},
-  od: 0, odT: 0, readyCalled: false });
+  od: 0, odT: 0, readyCalled: false, invinc: 0 });
 let state = 'menu', run = newRun(), items = [];
 let parts = [], texts = [], rings = [], slashes = [], bursts = [], embers = [], trail = [];
 let title = null, hitStop = 0, W = 300, H = 500, DPR = 1, cw = 100, ch = 62, FLOOR = 400;
 let clock = 0, last = 0, flashT = 0, dragging = false, lx = 0, ly = 0, endAt = 0, toastT = 0, lastShare = '';
-let bgG = null, pageG = null, pat = null, stars = [];
+let bgG = null, pageG = null, pat = null, stars = [], skyG = null;
+// Combat effect state: every effect below is triggered by play, never drawn as decoration.
+const FX = { portals: [], dust: [], bolts: [], beams: [], zaps: [], dome: null, clonesT: 0, cloneAt: 0,
+  charge: 0, still: false, bulletT: 0, foldT: 0, glitchT: 0, batT: 0, elimT: 0, dragLen: 0, sx: 0, sy: 0,
+  suit: 0, alarmT: 0, bladeT: 0, lastLevel: 0, lastLoad: 0,
+  fastT: 0, moveAt: -9, moveT: 0, lastMove: '', recoil: 0, step: 0, lean: 0,
+  ghosts: [], proj: [], discs: [], flurryN: 0, flurryT: 0, flurryX: 0, flurryY: 0, turn: 0, pa: 0,
+  spinT: 0, spinX: 0, spinY: 0, cutT: 0, downAt: 0, tapHit: false, lt: 0, used: {}, lastTap: -9, chainN: 0, chainT: 0, cd: {}, powerPulse: null };
+const SUITS = ['#7cf7ff', '#ff7ad9', '#ffd166', '#8dff8a'];
+// Named attacks. Each one is a real combination of the effects listed in its description.
+const MOVES = {
+  slash:  ['Slash', 'Clean cut: blue-white afterimage and a spark burst.'],
+  thunder:['Thunderslash', 'Fast swipe: yellow lightning trail, a bolt from above and a shockwave on the kill.'],
+  heavy:  ['Crusher', 'Destroys a 6 MB+ item: Lightning Strike, Shockwave Impact and a short hit-stop.'],
+  portal: ['Portal Cut', 'Every 7 clean hits: an orange portal ring sweeps the row away.'],
+  snap:   ['Snap Finisher', 'Max ×6 combo, every 9 hits: every remaining bloat turns to dust.'],
+  clones: ['Shadow Storm', 'Combo 10: three clones attack alongside for 6 seconds.'],
+  lance:  ['Heat Lance', 'Swipe over 320 px: a red beam burns everything along the line.'],
+  nova:   ['Solar Nova', 'Hold still to charge, then release: clears the six nearest items.'],
+  dome:   ['Dome Guard', 'Shield power: a green dome slows every item inside it.'],
+  chrono: ['Chrono Strike', 'Byte Shard: Bullet Time with a green code overlay.'],
+  shift:  ['Reality Shift', 'Level-up: the screen folds and bends.'],
+  bat:    ['Bat-Signal', 'Game over: a spotlight finds the fallen stickman, then ELIMINATED.'],
+  enry:   ['Enry Sword', 'Power-up: 10 seconds invincible. Overload cannot end the run; the blade cleaves the heaviest item.'],
+  frost:  ['Frost Slash', 'Every 5th clean hit: a frost wave freezes the nearest three items for 2 seconds.'],
+  crate:  ['Crate Blast', 'Explosive crate: detonates and clears everything in its blast radius.'],
+  repulsor: ['Repulsor Blast', 'Tap empty space: a blue repulsor ring homes in on the nearest item.'],
+  ki:     ['Ki Blast', 'Tap empty space: a glowing ki ball grows as it flies and bursts on contact.'],
+  staff:  ['Staff Spin', 'Draw a full circle: a staff spin clears everything around the pointer.'],
+  whirl:  ['Shield Whirl', 'Combo 15: a spinning shield flies across the field, bouncing off the walls.'],
+  flurry: ['Sword Flurry', 'Every 8th clean hit: a flurry of quick slashes around the target.'],
+  hammer: ['Mjolnir Smash', 'Crusher: a hammer falls from the sky and lands with lightning.'],
+  web:    ['Web Snare', 'Every kill: a web line snaps from the stickman to the target.'],
+  eye:    ['Eye Laser', 'Double-tap empty space: a thin red laser fires from the eyes and burns the nearest item.'],
+  storm:  ['Thunder Storm', 'Attack bar (recharge 12 s): bolts strike the eight heaviest items.'],
+  flare:  ['Solar Flare', 'Attack bar (recharge 16 s): a screen-wide flash clears every bloat card.'],
+  chain:  ['Chain Cut', 'Attack bar (recharge 10 s): a rapid chain of cuts through the nearest items.']
+};
+// Combo skills: unlocked at a combo milestone for the rest of the run, used with keys 1-3 or by tapping the icon.
+// Attack bar: pick up to five attacks before a run. Each one recharges on its own timer.
+const ATTACK_POOL = ['storm', 'flare', 'chain', 'eye', 'ki', 'whirl', 'frost', 'clones', 'dome', 'enry'];
+const CD = { storm: 12, flare: 16, chain: 10, eye: 4, ki: 6, whirl: 10, frost: 8, clones: 14, dome: 15, enry: 20 };
+let LOADOUT = (() => { const s = store.get('bb.loadout', null); return Array.isArray(s) && s.length ? s.filter(k => ATTACK_POOL.includes(k)).slice(0, 5) : ['storm', 'flare', 'chain', 'eye', 'ki']; })();
+const cdLeft = k => FX.cd[k] || 0;
+function fireAttack(key) {                          // use a bar attack if its recharge is finished
+  if (state !== 'play' || cdLeft(key) > 0) return;
+  if (key === 'storm' || key === 'flare' || key === 'chain') useSkill(key);
+  else if (key === 'eye') eyeLaser();
+  else if (key === 'ki') fireRepulsor(fighter.x, fighter.y);
+  else if (key === 'whirl') { FX.discs.push({ x: fighter.x, y: fighter.y, vx: (fighter.x < W / 2 ? 1 : -1) * 460, t: 0 }); move('whirl', true); }
+  else if (key === 'frost') frostWave(fighter.x, fighter.y);
+  else if (key === 'clones') { FX.clonesT = 6; move('clones', true); }
+  else if (key === 'dome') { FX.dome = { x: W / 2, y: FLOOR - ch * .6, r: Math.min(W * .42, 200), t: 0, life: 10 }; move('dome', true); }
+  else if (key === 'enry') { run.invinc = 10; move('enry', true); }
+  else return;
+  FX.cd[key] = CD[key];
+}
+function skillRect(i) { return { x: 10 + i * 64, y: FLOOR - 52, w: 56, h: 40 }; }
+function skillAt(x, y) {                            // returns the skill key if a ready icon was tapped
+  for (let i = 0; i < LOADOUT.length; i++) {
+    const q = skillRect(i), key = LOADOUT[i];
+    if (x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h) return key;
+  }
+  return null;
+}
+function useSkill(key) {
+  const r = run;
+  if (state !== 'play') return;
+  if (key === 'storm') {                            // Thunder Storm: bolts on the eight heaviest items
+    const top = items.filter(b => b.kind === 'bloat' || b.kind === 'move').sort((a, b) => b.mb - a.mb).slice(0, 8);
+    for (const b of top) { bolt(b.x); const i = items.indexOf(b); if (i >= 0) purge(i, '#ffe36b'); }
+    r.shake = reduce ? 2 : 10; flashT = .3; shockwave(W / 2, H * .4, '#ffe36b');
+  } else if (key === 'flare') {                     // Solar Flare: screen-wide clear
+    shockwave(W / 2, H / 2, '#ffb703'); shockwave(W / 2, H / 2, '#ffffff');
+    for (let i = items.length - 1; i >= 0; i--) { const b = items[i]; if (b.kind === 'bloat' || b.kind === 'move') purge(i, '#ffb703'); }
+    r.shake = reduce ? 2 : 12; flashT = .5; addHitStop(.1);
+  } else if (key === 'chain') {                     // Chain Cut: cuts the nearest items one after another
+    FX.chainN = 12; FX.chainT = 0;
+  }
+  move(key, true);
+}
+function drawBar() {                                // each attack gets its own icon, colour and frame language
+  if (state !== 'play') return;
+  LOADOUT.forEach((key, i) => {
+    const q = skillRect(i), left = cdLeft(key), ready = left <= 0, cx = q.x + q.w / 2, v = ATTACK_STYLE[key] || ATTACK_STYLE.ki;
+    ctx.save();
+    rr(q.x, q.y, q.w, q.h, key === 'storm' ? 5 : key === 'flare' ? 18 : key === 'chain' ? 8 : 12);
+    ctx.fillStyle = 'rgba(4,8,22,.86)'; ctx.fill();
+    if (!ready) { rr(q.x, q.y, q.w * (1 - left / CD[key]), q.h, 10); ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fill(); }
+    ctx.strokeStyle = ready ? v.c : 'rgba(255,255,255,.22)'; ctx.lineWidth = key === 'chain' ? 3 : 2;
+    if (ready) { ctx.shadowColor = v.c; ctx.shadowBlur = 8 + 5 * Math.sin(clock * 5 + i); }
+    rr(q.x, q.y, q.w, q.h, key === 'storm' ? 5 : key === 'flare' ? 18 : key === 'chain' ? 8 : 12); ctx.stroke(); ctx.shadowBlur = 0;
+    // distinct icon badge
+    ctx.fillStyle = v.c; ctx.globalAlpha = ready ? 1 : .5; ctx.font = '900 16px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(v.icon, cx, q.y + 12);
+    ctx.fillStyle = ready ? '#fff' : 'rgba(255,255,255,.55)'; ctx.font = '700 8px system-ui';
+    ctx.fillText(MOVES[key][0].replace('Thunderslash','Thunder').slice(0, 10), cx, q.y + 27);
+    ctx.fillStyle = v.c; ctx.font = '800 9px system-ui'; ctx.fillText(ready ? String(i + 1) : left.toFixed(1) + 's', cx, q.y + q.h - 5);
+    ctx.restore();
+  });
+}
+// How each technique is performed. Shown in the Techniques tracker and the Guide.
+const GESTURE = {
+  slash: 'Tap a bloat card', thunder: 'Swipe fast across the cards', heavy: 'Hit a big item (6 MB+)',
+  portal: 'Reach 7 clean hits in a row', snap: 'Reach ×6 multiplier, then 9 hits', clones: 'Reach combo 10',
+  lance: 'Drag a straight line longer than 320 px', nova: 'Hold still for about 1 second, then lift',
+  dome: 'Collect the 🛡️ Shield power-up', chrono: 'Collect a 💎 Byte Shard', shift: 'Survive until a level-up (every 18 s)',
+  bat: 'Let the page overload (game over)', enry: 'Collect the 🗡️ Enry Sword power-up', frost: 'Reach combo 5, 10, 15…',
+  crate: 'Hit an explosive 📦 crate', hammer: 'Hit a big item (6 MB+)', web: 'Any kill, shown as a web line',
+  repulsor: 'Tap empty space (suits 1 and 3: press C)', ki: 'Tap empty space (suits 2 and 4: press C)',
+  staff: 'Draw a full circle with the pointer', whirl: 'Reach combo 15', eye: 'Double-tap empty space', storm: 'Attack bar', flare: 'Attack bar', chain: 'Attack bar', flurry: 'Reach combo 8, 16…'
+};
+// Records each technique the first time it fires; the tracker shows what has been learned.
+function markUsed(key) {
+  if (FX.used[key]) return;
+  FX.used[key] = true; store.set('bb.moves', FX.used);
+  toast(`Learned ${MOVES[key][0]} · ${Object.keys(FX.used).length}/${Object.keys(MOVES).length}`);
+}
+// Plays a named move: a callout plus its sound. Non-finisher moves have a short cooldown so combos do not spam banners.
+function move(key, big = false) {
+  markUsed(key);
+  if (!big && clock - FX.moveAt < .7) return;
+  FX.moveAt = clock; FX.lastMove = MOVES[key][0]; FX.moveT = 1.2;
+  callout(MOVES[key][0].toUpperCase() + '!');
+  if (big) { sfx.boom(); FX.cutT = .4; } else sfx.whoosh();   // big moves flash a close-up of the fighter
+}
+const segDist = (px, py, ax, ay, bx, by) => {
+  const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy || 1;
+  const t = clamp(((px - ax) * dx + (py - ay) * dy) / l, 0, 1);
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+};
 
 /* ---------- Layout & theme build ---------- */
 function buildTheme() {
@@ -284,6 +447,7 @@ function buildTheme() {
     pat = ctx.createPattern(pc, 'repeat');
   }
   stars = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: Math.random() * 1.6 + .3, p: Math.random() * 6 }));
+  skyG = makeSky();
 }
 function resize() {
   const r = stage.getBoundingClientRect();
@@ -355,6 +519,8 @@ const sfx = {
   chime: () => { [0, 4, 7, 12].forEach((s, i) => tone(523.25 * Math.pow(2, s / 12) * T.pitch, 0, .22, .1, 'triangle', i * .07)); },
   fanfare: () => { [0, 4, 7, 12, 16].forEach((s, i) => tone(392 * Math.pow(2, s / 12) * T.pitch, 0, .3, .12, T.wave, i * .08)); },
   od: () => { [0, 7, 12, 19, 24].forEach((s, i) => tone(330 * Math.pow(2, s / 12) * T.pitch, 0, .35, .12, 'sawtooth', i * .05)); noise(.5, .25, 300, 4000); },
+  blade: () => { tone(220 * T.pitch, 880 * T.pitch, .32, .09, 'sawtooth'); noise(.3, .12, 600, 5000); },   // rising blade hum
+  elim: () => { tone(90, 30, 1.2, .5, 'sawtooth'); tone(440, 110, .9, .15, 'square', .1); },
   over: () => { for (let i = 0; i < 10; i++) tone((600 - i * 40) * T.pitch, 0, .12, .07, 'square', i * .07); }
 };
 function toggleMute() {
@@ -367,7 +533,7 @@ function toggleMute() {
 /* ---------- Items ---------- */
 const mk = (kind, e, label, mb, x, y) => ({
   kind, e, label, mb, x, y, vx: (Math.random() < .5 ? -1 : 1) * (40 + Math.random() * 50),
-  wf: 1 + Math.random() * 2, stuck: false, dead: false
+  wf: 1 + Math.random() * 2, stuck: false, dead: false, born: clock, id: ++uid
 });
 function spawn() {
   const r = run, q = Math.random(), x = rx(), y = -ch / 2 - 10;
@@ -375,7 +541,10 @@ function spawn() {
   if (q < .055 && r.t > 3) it = mk('bonus', '💎', 'Byte shard', 0, x, y);
   else if (q < .175 && r.t > 4) { const g = pick(GOOD); it = mk('good', g[0], g[1], 0, x, y); }
   else if (r.level >= 2 && q < .265) it = Math.random() < .5 ? mk('x', '❌', 'Fake close', 0, x, y) : mk('move', '🎈', 'Pop-up', 2.5, x, y);
+  else if (r.level >= 1 && q < .215) it = mk('box', '📦', 'Explosive crate', 0, x, y);
   else { const b = pick(BLOAT); it = mk('bloat', b[0], b[1], +(b[2] * (.7 + Math.random() * .6)).toFixed(1), x, y); }
+  // Marvel-style portal: items fall in through a glowing gate at the top of the field
+  if (r.t > 6 && Math.random() < .3) FX.portals.push({ x, y: 2, t: 0, life: .5 });
   items.push(it);
 }
 function wave() {
@@ -403,7 +572,7 @@ function hit(x, y) {
 const BURST_SHAPE = { neon: 'spark', cosmic: 'star', comic: 'dot', fantasy: 'ember', synth: 'spark', multi: 'star' };
 function burst(x, y, c, n) {
   const shape = BURST_SHAPE[T.id] || 'spark';
-  for (let i = 0; i < n && parts.length < 170; i++) {
+  for (let i = 0; i < n && parts.length < 150; i++) {
     const a = Math.random() * TAU, s = 120 + Math.random() * 260;
     parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 60, life: 1, c, shape, sz: 2 + Math.random() * 3 });
   }
@@ -418,6 +587,7 @@ function powBurst(x, y, word) { bursts.push({ x, y, t: 0, life: .7, word, c: T.c
 function callout(text) { title = { s: text, t: 0 }; }
 const addHitStop = s => { if (!reduce) hitStop = Math.max(hitStop, s); };
 function fx(dt) {
+  fighter.slash = Math.max(0, fighter.slash - dt);
   for (let i = parts.length - 1; i >= 0; i--) { const p = parts[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 520 * dt; p.life -= dt * 1.7; if (p.life <= 0) parts.splice(i, 1); }
   for (let i = rings.length - 1; i >= 0; i--) { const g = rings[i]; g.r += 280 * dt; g.life -= dt * 2.2; if (g.life <= 0) rings.splice(i, 1); }
   for (let i = texts.length - 1; i >= 0; i--) { const s = texts[i]; s.y -= 46 * dt; s.life -= dt * 1.1; if (s.life <= 0) texts.splice(i, 1); }
@@ -429,6 +599,81 @@ function fx(dt) {
   for (let i = embers.length - 1; i >= 0; i--) { const e = embers[i]; e.y -= e.v * dt; e.x += Math.sin(clock * 2 + e.p) * 12 * dt; if (e.y < -10) embers.splice(i, 1); }
   run.shake = Math.max(0, run.shake - dt * 18);
   flashT = Math.max(0, flashT - dt);
+  // Combat effect timers and particles
+  for (const k of ['bulletT', 'foldT', 'glitchT', 'batT', 'elimT', 'bladeT', 'clonesT', 'cutT', 'spinT']) FX[k] = Math.max(0, FX[k] - dt);
+  if (FX.dome) { FX.dome.t += dt; if (FX.dome.t >= FX.dome.life) FX.dome = null; }
+  if (FX.hammers) for (let i = FX.hammers.length - 1; i >= 0; i--) { const h = FX.hammers[i]; h.t += dt; if (h.t >= .25) { bolt(h.x); shockwave(h.x, h.y, '#ffe36b'); FX.hammers.splice(i, 1); } }
+  if (FX.webs) for (let i = FX.webs.length - 1; i >= 0; i--) { FX.webs[i].life -= dt; if (FX.webs[i].life <= 0) FX.webs.splice(i, 1); }
+  for (let i = FX.portals.length - 1; i >= 0; i--) { FX.portals[i].t += dt; if (FX.portals[i].t >= FX.portals[i].life) FX.portals.splice(i, 1); }
+  for (let i = FX.dust.length - 1; i >= 0; i--) { const d = FX.dust[i]; d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt * .9; if (d.life <= 0) FX.dust.splice(i, 1); }
+  for (let i = FX.bolts.length - 1; i >= 0; i--) { FX.bolts[i].life -= dt; if (FX.bolts[i].life <= 0) FX.bolts.splice(i, 1); }
+  for (let i = FX.beams.length - 1; i >= 0; i--) { FX.beams[i].life -= dt; if (FX.beams[i].life <= 0) FX.beams.splice(i, 1); }
+  for (let i = FX.zaps.length - 1; i >= 0; i--) { FX.zaps[i].life -= dt * 3; if (FX.zaps[i].life <= 0) FX.zaps.splice(i, 1); }
+  // Energy Charge builds only while the finger rests on the screen
+  if (dragging && FX.still && state === 'play') FX.charge = Math.min(1, FX.charge + dt / 1.1);
+  else if (!dragging) FX.charge = 0;
+  if (FX.cloneAt > 0) FX.cloneAt = Math.max(0, FX.cloneAt - dt);
+  for (const k in FX.cd) FX.cd[k] = Math.max(0, FX.cd[k] - dt);   // attack-bar recharge timers
+  if (FX.chainN > 0) {                              // Chain Cut: one cut every 70 ms, nearest item first
+    FX.chainT -= dt;
+    if (FX.chainT <= 0) {
+      FX.chainT = .07; FX.chainN--;
+      let best = null, bd = Infinity;
+      for (const b of items) { if (b.kind === 'good' || b.kind === 'bonus' || b.kind === 'x') continue; const d = Math.hypot(b.x - fighter.x, b.y - fighter.y); if (d < bd) { bd = d; best = b; } }
+      if (best) { FX.beams.push({ x0: fighter.x, y0: fighter.y, x1: best.x, y1: best.y, life: .1, c: '#ffd166' }); remove(best); }
+    }
+  }
+  // Body motion: the stickman leans into swings, steps while moving and recovers from recoil
+  const moving = dragging && state === 'play';
+  FX.step += dt * (moving ? 10 : 0);
+  FX.lean += ((moving ? clamp(Math.cos(fighter.angle) * .22, -.22, .22) : 0) - FX.lean) * Math.min(1, dt * 8);
+  FX.recoil = Math.max(0, FX.recoil - dt * 3.2);
+  FX.fastT = Math.max(0, FX.fastT - dt); FX.moveT = Math.max(0, FX.moveT - dt);
+  // Speed-blur ghosts, flying projectiles, the shield disc and the sword flurry
+  FX.turn *= Math.max(0, 1 - dt * .35);               // slow decay so a full circle drawn at normal speed still counts
+  for (let i = FX.ghosts.length - 1; i >= 0; i--) { FX.ghosts[i].life -= dt * 3; if (FX.ghosts[i].life <= 0) FX.ghosts.splice(i, 1); }
+  if (FX.flurryN > 0) { FX.flurryT -= dt; if (FX.flurryT <= 0) { FX.flurryT = .05; FX.flurryN--; slash(FX.flurryX + (Math.random() - .5) * cw, FX.flurryY + (Math.random() - .5) * ch); } }
+  for (let i = FX.discs.length - 1; i >= 0; i--) {
+    const d = FX.discs[i]; d.t += dt; d.x += d.vx * dt;
+    if (d.x < lo() || d.x > hi()) { d.vx = -d.vx; d.x = clamp(d.x, lo(), hi()); }
+    for (let j = items.length - 1; j >= 0; j--) {
+      const b = items[j];
+      if (b.kind !== 'good' && b.kind !== 'bonus' && Math.abs(b.x - d.x) < cw / 2 + 22 && Math.abs(b.y - d.y) < ch / 2 + 22) remove(b);
+    }
+    if (d.t > 1.8) FX.discs.splice(i, 1);
+  }
+  for (let i = FX.proj.length - 1; i >= 0; i--) {
+    const p = FX.proj[i]; p.t += dt; const tg = p.target;
+    if (!tg || !items.includes(tg) || p.t > 1.4) { FX.proj.splice(i, 1); continue; }
+    const dx = tg.x - p.x, dy = tg.y - p.y, dd = Math.hypot(dx, dy), sp = 520 * dt;
+    if (dd <= sp + 8) { FX.proj.splice(i, 1); remove(tg); burst(tg.x, tg.y, p.c, p.style === 'ki' ? 24 : 12); shockwave(tg.x, tg.y, p.c); }
+    else { p.x += dx / dd * sp; p.y += dy / dd * sp; }
+  }
+}
+// Turns the bloat at (x,y) into dust: particles that drift and fade.
+function dustUp(it, c) {
+  for (let i = 0; i < 10; i++) FX.dust.push({ x: it.x + (Math.random() - .5) * cw, y: it.y + (Math.random() - .5) * ch,
+    vx: (Math.random() - .5) * 60, vy: -20 - Math.random() * 60, life: 1, s: 2 + Math.random() * 3, c });
+}
+function bolt(x) {                                  // Lightning Strike: jagged bolt from above the field
+  const pts = [[x, -10]]; let y = -10;
+  while (y < FLOOR) { y += 30 + Math.random() * 30; pts.push([x + (Math.random() - .5) * 26, Math.min(y, FLOOR)]); }
+  FX.bolts.push({ pts, life: .3 });
+}
+function portal(y) {                                // Portal: energy ring opens and sweeps a row away
+  FX.portals.push({ x: W / 2, y, t: 0, life: .55 });
+  const row = items.filter(b => (b.kind === 'bloat' || b.kind === 'move') && Math.abs(b.y - y) < ch * .7);
+  for (const b of row) { const i = items.indexOf(b); if (i >= 0) purge(i, '#ff9b42'); }
+  shockwave(W / 2, y, '#ff9b42');
+}
+function snap() {                                   // Snap: every remaining bloat turns to dust
+  let n = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const b = items[i];
+    if (b.kind === 'bloat' || b.kind === 'move') { dustUp(b, '#c9d2ff'); items.splice(i, 1); n++; }
+  }
+  flashT = .4; say('SNAP · ' + n, W / 2, H * .45, '#e8fbff'); callout('SNAP!');
+  shockwave(W / 2, H * .45, '#e8fbff');
 }
 
 /* ---------- Removal, powers, missions ---------- */
@@ -457,7 +702,9 @@ function checkMissions() {
 }
 function power(it) {
   const r = run, x = it.x, y = it.y;
-  shockwave(x, y, T.b); sfx.whoosh(); burst(x, y, T.b, 18); r.shake = reduce ? 0 : 4; addHitStop(.05);
+  const ps = POWER_STYLE[it.label] || POWER_STYLE['Minify'];
+  FX.powerPulse = { key: it.label, x, y, t: 0, life: it.label === 'Shield' ? 1.25 : .9 };
+  shockwave(x, y, ps.c); sfx.whoosh(); burst(x, y, ps.c, 18); r.shake = reduce ? 0 : 4; addHitStop(.05);
   if (it.label === 'Minify') {
     for (const b of items) if (b.kind === 'bloat' || b.kind === 'move') b.mb = +(b.mb * .5).toFixed(1);
     say('minified · weight halved', x, y, T.b);
@@ -478,13 +725,17 @@ function power(it) {
     let n = 0;
     for (let i = items.length - 1; i >= 0; i--) { const b = items[i]; if (b.kind === 'bloat' || b.kind === 'move' || b.kind === 'x') { purge(i, T.a); n++; } }
     flashT = .6; sfx.boom(); addHitStop(.12); powBurst(x, y, 'NUKE!'); say('nuke ×' + n, x, y, T.a);
+  } else if (it.label === 'Enry Sword') {            // 10 seconds invincible: overload cannot end the run
+    r.invinc = 10; move('enry', true); say('invincible · 10s', x, y, T.c);
   } else if (it.label === 'Shield') {
-    r.shield = 10; say('shield · 10s', x, y, T.b);
+    r.shield = 10; FX.dome = { x: W / 2, y: FLOOR - ch * .6, r: Math.min(W * .42, 200), t: 0, life: 10 }; move('dome', true);
+    say('shield · 10s', x, y, T.b);
   }
   checkMissions();
 }
 function remove(it) {
   const i = items.indexOf(it); if (i < 0) return;
+  if (NET.role === 'guest') NET.send({ t: 'k', id: it.id });   // ask the host to remove it too
   items.splice(i, 1);
   const r = run, x = it.x, y = it.y;
   if (it.kind === 'good') {
@@ -496,11 +747,14 @@ function remove(it) {
   if (it.kind === 'bonus') {
     r.shards++; r.cleared++; r.score += 250;
     burst(x, y, '#ffd166', 22); say('BYTE SHARD +250', x, y, '#ffd166'); sfx.chime(); checkMissions();
-    shockwave(x, y, '#ffd166'); return;
+    shockwave(x, y, '#ffd166'); FX.bulletT = reduce ? 0 : 3; move('chrono', true); return;   // Byte Shard starts Bullet Time
   }
+  if (it.kind === 'box') { crateBlast(x, y); return; }
   if (it.kind === 'power') { power(it); r.score += 50; return; }
 
   // Bloat or pop-up: the main satisfying loop
+  markUsed('slash');
+  dustUp(it, '#ffc2dd');                             // the card shatters into shards
   r.combo = r.comboT > 0 ? r.combo + 1 : 1; r.comboT = 1.2;
   r.mult = Math.min(1 + Math.floor(r.combo / 3), 6);
   r.bestCombo = Math.max(r.bestCombo, r.combo);
@@ -515,7 +769,24 @@ function remove(it) {
   say('+' + pts, x, y, '#ffffff');
   if (T.deco === 'dots' || r.combo % 3 === 0) powBurst(x, y, pick(T.pow));
   if (CALLOUTS[r.combo]) { callout(CALLOUTS[r.combo]); sfx.boom(); addHitStop(.06); }
-  if (it.mb >= 6) { addHitStop(.035); r.shake = Math.max(r.shake, reduce ? 1 : 5); }
+  // Named moves: finishers first, then weapon flair. Cooldown in move() keeps the banner readable.
+  if (r.mult >= 6 && r.combo % 9 === 0) { snap(); move('snap', true); }
+  else if (r.combo === 10) { FX.clonesT = 6; move('clones', true); }
+  else if (r.combo % 7 === 0) { portal(y); move('portal', true); }
+  if (it.mb >= 6) {
+    addHitStop(.09); r.shake = Math.max(r.shake, reduce ? 1 : 7); sfx.boom();
+    (FX.hammers = FX.hammers || []).push({ x, y, t: 0 }); move('hammer', true);     // Mjolnir Smash: the hammer lands and calls the bolt
+    shockwave(x, y, '#ffe36b'); shockwave(x, y, T.a); FX.recoil = 1; move('heavy');
+  }
+  if (FX.fastT > 0) {
+    FX.zaps.push({ x0: x - 46, y0: y - 34, x1: x + 46, y1: y + 34, life: 1 }); shockwave(x, y, '#ffe36b'); move('thunder');
+  }
+  if (!FX.recoil || FX.recoil < .5) FX.recoil = .5;   // every kill knocks the stickman back a little
+  (FX.webs = FX.webs || []).push({ x0: fighter.x, y0: fighter.y + 30, x1: x, y1: y, life: .35 });   // Web Snare
+  markUsed('web');
+  if (r.combo % 5 === 0) frostWave(x, y);             // Frost Slash every 5th clean hit
+  if (r.combo % 8 === 0) { FX.flurryN = 6; FX.flurryT = 0; FX.flurryX = x; FX.flurryY = y; move('flurry'); }   // Sword Flurry
+  if (r.combo === 15) { FX.discs.push({ x: fighter.x, y: fighter.y, vx: (x < W / 2 ? 1 : -1) * 460, t: 0 }); move('whirl', true); }   // Shield Whirl
   checkMissions();
 }
 function swipe(x0, y0, x1, y1) {
@@ -542,10 +813,15 @@ function setState(s) {
   p.textContent = s === 'paused' ? '▶' : '⏸';
   p.setAttribute('aria-label', s === 'paused' ? 'Resume' : 'Pause');
 }
-function clearField() { items = []; parts = []; texts = []; rings = []; slashes = []; bursts = []; trail = []; title = null; hitStop = 0; }
+function clearField() {
+  items = []; parts = []; texts = []; rings = []; slashes = []; bursts = []; trail = []; title = null; hitStop = 0;
+  Object.assign(FX, { portals: [], dust: [], bolts: [], beams: [], zaps: [], dome: null, clonesT: 0, cloneAt: 0,
+    charge: 0, still: false, bulletT: 0, foldT: 0, glitchT: 0, batT: 0, elimT: 0, dragLen: 0, alarmT: 0, bladeT: 0, lastLevel: 0 });
+}
 function startRun() {
   unlock();
   run = newRun(); clearField();
+  FX.cd = {};                                       // every recharge starts ready
   flashT = .25; setState('play');
   callout(MODES[mode].name.toUpperCase());
   sfx.chime();
@@ -559,7 +835,11 @@ function endRun() {
   if (mode === 'blitz') career.bestBlitz = Math.max(career.bestBlitz, r.score);
   store.set('bb.career', career);
   setState('over'); endAt = performance.now();
+  if (NET.role === 'host') NET.send({ t: 'over', s: r.score });
   sfx.over(); flashT = .5; r.shake = reduce ? 2 : 14; title = null; hitStop = 0;
+  FX.dome = null; FX.clonesT = 0; FX.bulletT = 0; FX.charge = 0; FX.alarmT = 0;
+  FX.batT = reduce ? 0 : 1.2; FX.elimT = reduce ? 0 : 1.6; if (!reduce) sfx.elim();   // Bat-Signal + ELIMINATED
+  FX.moveAt = -9; move('bat', true);
   if (humG) humG.gain.setTargetAtTime(0, ac.currentTime, .1);
   $('oScore').textContent = r.score.toLocaleString();
   $('oRank').textContent = rank(r.score);
@@ -571,7 +851,10 @@ function endRun() {
     `${m.name} run · ${fmtT(r.t)} · ${T.name}. Page file is about ${pageKB()} KB.`;
   lastShare = `I cleared ${r.cleared} bloat items in Bloat Buster (${m.name}) with a score of ${r.score}. 100KB Jam 🗑️`;
 }
-function quitToMenu() { run = newRun(); clearField(); setState('menu'); }
+function quitToMenu() {
+  run = newRun(); clearField(); setState('menu');
+  if (mode === 'training') { mode = store.get('bb.mode', 'classic'); if (!MODES[mode]) mode = 'classic'; syncMode(); }
+}
 function togglePause() {
   if (state === 'play') setState('paused');
   else if (state === 'paused') setState('play');
@@ -580,30 +863,46 @@ function togglePause() {
 /* ---------- Simulation ---------- */
 function step(dt) {
   const r = run, m = MODES[mode];
+  if (FX.powerPulse) { FX.powerPulse.t += dt; if (FX.powerPulse.t >= FX.powerPulse.life) FX.powerPulse = null; }
   r.t += dt;
   if (m.limit && r.t >= m.limit) return endRun();
   r.level = Math.min(8, Math.floor(r.t / 18));
+  if (r.level > FX.lastLevel) { FX.lastLevel = r.level; FX.foldT = .6; move('shift', true); say('LEVEL ' + (r.level + 1), W / 2, H * .36, T.c); }   // Folding Reality
+  // Shadow Clones attack alongside the stickman every half second
+  if (FX.clonesT > 0 && FX.cloneAt <= 0 && fighter.active && state === 'play') {
+    FX.cloneAt = .5;
+    for (let i = 0; i < 3; i++) {
+      const a = (i - 1) * .9, it = hit(fighter.x + Math.cos(a) * 70, fighter.y + 40 + Math.sin(a) * 24);
+      if (it && it.kind !== 'good' && it.kind !== 'x') remove(it);
+    }
+  }
   r.lag = clamp((r.load / m.cap - .5) / .35, 0, 1);
   const stall = r.lag > 0 && Math.random() < r.lag * .25;
   const odOn = r.odT > 0;
   if (odOn) { r.odT = Math.max(0, r.odT - dt); if (r.odT <= 0) callout('OVERDRIVE OFF'); }
-  const ts = (r.slow > 0 ? .45 : 1) * m.rate * (odOn ? .75 : 1);
+  const bullet = FX.bulletT > 0 ? .3 : 1;               // Bullet Time
+  const ts = (r.slow > 0 ? .45 : 1) * m.rate * (odOn ? .75 : 1) * bullet;
   if (r.slow > 0) r.slow -= dt;
   if (r.comboT > 0) { r.comboT -= dt; if (r.comboT <= 0) { r.combo = 0; r.mult = 1; } }
   if (r.shield > 0) r.shield = Math.max(0, r.shield - dt);
+  if (r.invinc > 0) r.invinc = Math.max(0, r.invinc - dt);
 
   r.spawnT -= dt * ts; if (r.spawnT <= 0) wave();
   r.powerT -= dt;
-  if (r.powerT <= 0) { const p = pick(POWER); items.push(mk('power', p[0], p[1], 0, rx(), -ch / 2 - 10)); r.powerT = 13 + Math.random() * 6; }
+  if (r.powerT <= 0) { const p = pick(POWER); items.push(mk('power', p[0], p[1], 0, rx(), -ch / 2 - 10)); r.powerT = (13 + Math.random() * 6) * (mode === 'training' ? .35 : 1); }
 
-  const speed = (40 + r.level * 10) * (r.slow > 0 ? .45 : 1) * m.rate, d = stall ? 0 : dt;
+  const speed = (40 + r.level * 10) * (r.slow > 0 ? .45 : 1) * m.rate * bullet, d = stall ? 0 : dt;
+  const dome = FX.dome;
   for (const it of items) {
     if (it.stuck) continue;
+    if (it.frozen > 0) { it.frozen -= dt; continue; }     // Frost Slash holds the item in place
     if (it.kind === 'move') {
       it.x += it.vx * d;
       if (it.x < lo() || it.x > hi()) { it.vx = -it.vx; it.x = clamp(it.x, lo(), hi()); }
     }
-    it.y += speed * d;
+    // Shield Dome: items inside the green barrier drift at under half speed
+    const inDome = dome && Math.hypot(it.x - dome.x, it.y - dome.y) < dome.r;
+    it.y += speed * d * (inDome ? .4 : 1);
     if (it.y >= FLOOR) {
       if (it.kind === 'bloat' || it.kind === 'move') { it.stuck = true; it.y = FLOOR - ch * .35 - Math.random() * ch * .3; }
       else it.dead = true;
@@ -623,6 +922,10 @@ function step(dt) {
         items.splice(items.indexOf(hv), 1); r.load -= hv.mb; burst(hv.x, hv.y, T.b, 10);
       }
       awardMission('survivor');
+    } else if (r.invinc > 0) {                      // Enry Sword cleaves the heaviest item instead of ending the run
+      let hv = null;
+      for (const it of items) if ((it.kind === 'bloat' || it.kind === 'move') && (!hv || it.mb > hv.mb)) hv = it;
+      if (hv) { items.splice(items.indexOf(hv), 1); r.load -= hv.mb; burst(hv.x, hv.y, T.c, 12); shockwave(hv.x, hv.y, T.c); }
     } else return endRun();
   }
   if (r.load / cap > .85) r.shake = Math.max(r.shake, reduce ? 1 : 4);
@@ -647,10 +950,28 @@ const sub = it => (it.kind === 'bloat' || it.kind === 'move') ? `+${it.mb.toFixe
 function drawCard(it, alpha = 1, rot = 0) {
   const st = STYLE[it.kind];
   const edge = st.s || T.a;
-  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(it.x, it.y); ctx.rotate(rot);
+  // Spring-in: each card pops in with a little overshoot
+  const k = clamp((clock - (it.born ?? -9)) * 4, 0, 1), c1 = 1.70158;
+  const sc = k < 1 ? .3 + .7 * (1 + (c1 + 1) * (k - 1) ** 3 + c1 * (k - 1) ** 2) : 1;
+  ctx.save(); ctx.globalAlpha = alpha; ctx.translate(it.x, it.y); ctx.rotate(rot); ctx.scale(sc, sc);
   rr(-cw / 2, -ch / 2 + 4, cw, ch, 14); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fill();
-  rr(-cw / 2, -ch / 2, cw, ch, 14); ctx.fillStyle = st.f; ctx.fill();
+  if (it.kind === 'power' || it.kind === 'box') { ctx.shadowColor = it.kind === 'box' ? '#ff7a1a' : T.b; ctx.shadowBlur = 14 + 8 * Math.sin(clock * 4); }   // power-up and crate glow
+  if (it.frozen > 0) ctx.shadowColor = '#9ff3ff';                                                             // Frost: icy glow
+  rr(-cw / 2, -ch / 2, cw, ch, 14); ctx.fillStyle = it.frozen > 0 ? '#dff9ff' : st.f; ctx.fill();
   ctx.lineWidth = st.lw; ctx.strokeStyle = edge; ctx.globalAlpha = alpha * (st.s ? 1 : .6); ctx.stroke();
+  if (it.kind === 'power') {
+    const pv = POWER_STYLE[it.label] || POWER_STYLE['Minify'];
+    ctx.globalAlpha = alpha; ctx.shadowColor = pv.c; ctx.shadowBlur = 13;
+    ctx.lineWidth = 2.5; ctx.strokeStyle = pv.c; rr(-cw/2+2, -ch/2+2, cw-4, ch-4, it.label === 'Nuke' ? 4 : it.label === 'Magnet' ? 18 : 10); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.fillStyle = pv.c; ctx.globalAlpha = alpha * .16;
+    if (pv.shape === 'blast') { for(let a=0;a<8;a++){const an=a*Math.PI/4;ctx.beginPath();ctx.moveTo(Math.cos(an)*cw*.25,Math.sin(an)*ch*.25);ctx.lineTo(Math.cos(an)*cw*.48,Math.sin(an)*ch*.48);ctx.strokeStyle=pv.c;ctx.lineWidth=2;ctx.stroke();} }
+    else if (pv.shape === 'leaf') { ctx.beginPath();ctx.ellipse(-cw*.36,-ch*.28,7,3,-.6,0,TAU);ctx.fill();ctx.beginPath();ctx.ellipse(cw*.36,ch*.28,7,3,.6,0,TAU);ctx.fill(); }
+    else if (pv.shape === 'shield') { ctx.beginPath();ctx.moveTo(0,-ch*.46);ctx.lineTo(cw*.43,-ch*.24);ctx.lineTo(cw*.32,ch*.22);ctx.lineTo(0,ch*.46);ctx.lineTo(-cw*.32,ch*.22);ctx.lineTo(-cw*.43,-ch*.24);ctx.closePath();ctx.strokeStyle=pv.c;ctx.lineWidth=2;ctx.stroke(); }
+    else if (pv.shape === 'blade') { ctx.strokeStyle=pv.c;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-cw*.38,ch*.35);ctx.lineTo(cw*.38,-ch*.35);ctx.stroke(); }
+    else if (pv.shape === 'magnet') { ctx.strokeStyle=pv.c;ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,-ch*.08,cw*.2,0,Math.PI);ctx.stroke(); }
+    else if (pv.shape === 'clock') { ctx.strokeStyle=pv.c;ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,0,Math.min(cw,ch)*.39,0,TAU);ctx.stroke(); }
+  }
+  ctx.shadowBlur = 0;
   ctx.globalAlpha = alpha;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#1b2033';
   ctx.font = `${Math.round(ch * .36)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui,sans-serif`;
@@ -660,11 +981,22 @@ function drawCard(it, alpha = 1, rot = 0) {
   ctx.font = '700 10px system-ui,sans-serif';
   ctx.fillStyle = it.kind === 'good' ? '#07815b' : it.kind === 'bonus' ? '#8a6100' : '#5b6480';
   ctx.fillText(sub(it), 0, ch * .31);
+  if (it.frozen > 0) {
+    // Frost Slash has a crisp ice-crystal signature, not another generic glow.
+    ctx.save(); ctx.globalAlpha = Math.min(.9, it.frozen * .55); ctx.strokeStyle = '#55dfff';
+    ctx.lineWidth = 1.6; ctx.shadowColor = '#8ff4ff'; ctx.shadowBlur = 7;
+    for (let a = 0; a < 6; a++) { const ang = a * Math.PI / 3, x1 = Math.cos(ang) * (cw * .43), y1 = Math.sin(ang) * (ch * .36);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(x1, y1); ctx.moveTo(x1 * .62, y1 * .62);
+      ctx.lineTo(x1 * .48 - Math.sin(ang) * 5, y1 * .48 + Math.cos(ang) * 5); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(0, 0, Math.min(cw, ch) * .38, 0, TAU); ctx.stroke(); ctx.restore();
+  }
   ctx.restore();
 }
 
 function drawBg() {
   ctx.fillStyle = bgG; ctx.fillRect(0, 0, W, H);
+  if (skyG) ctx.drawImage(skyG, Math.sin(clock * .05) * 6, 0, W, FLOOR);   // parallax city skyline
+  drawAurora();
   switch (T.deco) {
     case 'stars':
       for (const s of stars) {
@@ -724,11 +1056,354 @@ function drawSpeedLines(m) {                        // radial speed lines at hig
   ctx.stroke(); ctx.restore();
 }
 
+/* ---------- Projectiles, staff spin and close-ups ---------- */
+function eyeLaser() {                               // Superman-style eye laser: a thin red beam burns the nearest item
+  const hx = fighter.x, hy = fighter.y - 11;        // head of the stickman
+  let best = null, bd = Infinity;
+  for (const b of items) {
+    if (b.kind === 'good' || b.kind === 'bonus' || b.kind === 'x') continue;
+    const d = Math.hypot(b.x - hx, b.y - hy); if (d < bd) { bd = d; best = b; }
+  }
+  if (!best) return;
+  FX.beams.push({ x0: hx, y0: hy, x1: best.x, y1: best.y, life: .22, c: '#ff2a2a' });
+  let n = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const b = items[i];
+    if (b.kind !== 'good' && b.kind !== 'bonus' && b.kind !== 'x' && segDist(b.x, b.y, hx, hy, best.x, best.y) < cw * .4) { remove(b); n++; }
+  }
+  flashT = .08; sfx.pop(); move('eye', true);
+  if (n > 1) say('LASER ×' + n, best.x, best.y - 30, '#ff6b6b');
+}
+function fireRepulsor(x, y) {                       // tap empty space: repulsor ring or ki ball homes in on the nearest item
+  let best = null, bd = Infinity;
+  for (const b of items) {
+    if (b.kind === 'good' || b.kind === 'bonus') continue;
+    const d = Math.hypot(b.x - x, b.y - y); if (d < bd) { bd = d; best = b; }
+  }
+  if (!best) return;
+  const style = FX.suit % 2 === 0 ? 'repulsor' : 'ki';
+  FX.proj.push({ x: fighter.x, y: fighter.y + 30, t: 0, target: best, style, c: style === 'ki' ? '#ffb347' : '#62b8ff' });
+  move(style, true); sfx.whoosh();
+}
+function staffSpin(x, y) {                          // a full circle of drag clears everything around the pointer
+  let n = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const b = items[i];
+    if (b.kind !== 'good' && b.kind !== 'bonus' && b.kind !== 'x' && Math.hypot(b.x - x, b.y - y) < 150) { purge(i, SUITS[FX.suit]); n++; }
+  }
+  FX.spinT = .5; FX.spinX = x; FX.spinY = y; FX.turn = 0; move('staff', true);
+  if (n) say('STAFF ×' + n, x, y - 40, T.b);
+}
+function drawProjectiles() {
+  for (const g of FX.ghosts) drawStick(g.x, g.y, 1.8, g.life * .3, '#9fe9ff', g.a);   // speed-blur ghosts
+  for (const p of FX.proj) {
+    const r = p.style === 'ki' ? 6 + 16 * Math.min(1, p.t / .6) : 10;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.shadowColor = p.c; ctx.shadowBlur = 18; ctx.fillStyle = p.c; ctx.strokeStyle = p.c;
+    if (p.style === 'ki') {
+      // Ki Blast: hot, solid energy orb with a tapered comet tail.
+      const grad = ctx.createRadialGradient(-r * .3, -r * .35, 1, 0, 0, r * 1.4);
+      grad.addColorStop(0, '#fff8d7'); grad.addColorStop(.3, '#ffd166'); grad.addColorStop(1, '#f05a28');
+      ctx.fillStyle = grad; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.fill();
+      ctx.globalAlpha = .8; ctx.strokeStyle = '#ffb347'; ctx.lineWidth = 3; ctx.beginPath();
+      ctx.moveTo(-r * 2.8, 0); ctx.quadraticCurveTo(-r * 1.4, -r * .7, -r * .65, 0); ctx.stroke();
+      ctx.globalAlpha = .55; ctx.beginPath(); ctx.arc(0, 0, r * 1.65, 0, TAU); ctx.stroke();
+    } else {
+      // Repulsor: a blue targeting reticle with four mechanical brackets.
+      ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(0, 0, r, 0, TAU); ctx.stroke();
+      ctx.lineWidth = 3; for (let a = 0; a < 4; a++) { const ang = a * Math.PI / 2 + clock * 2;
+        ctx.beginPath(); ctx.moveTo(Math.cos(ang) * (r + 3), Math.sin(ang) * (r + 3));
+        ctx.lineTo(Math.cos(ang) * (r + 10), Math.sin(ang) * (r + 10)); ctx.stroke(); }
+      ctx.globalAlpha = .55; ctx.beginPath(); ctx.arc(0, 0, r * .45, 0, TAU); ctx.stroke();
+    }
+    ctx.restore();
+  }
+  for (const d of FX.discs) {                       // Shield Whirl disc
+    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate(d.t * 18);
+    ctx.fillStyle = '#2f6fff'; ctx.strokeStyle = '#dff4ff'; ctx.shadowColor = '#2f6fff'; ctx.shadowBlur = 14; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 22, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fill(); ctx.restore();
+  }
+  if (FX.spinT > 0) {                               // staff spin ring
+    const k = 1 - FX.spinT / .5;
+    ctx.save(); ctx.translate(FX.spinX, FX.spinY); ctx.rotate(k * TAU * 2); ctx.globalAlpha = 1 - k;
+    ctx.strokeStyle = SUITS[FX.suit]; ctx.shadowColor = SUITS[FX.suit]; ctx.shadowBlur = 16; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, 40 + k * 110, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-40 - k * 110, 0); ctx.lineTo(40 + k * 110, 0); ctx.stroke(); ctx.restore();
+  }
+  if (FX.cutT > 0) {                                // cut-in: a quick close-up of the fighter during big moves
+    const a = clamp(FX.cutT / .4 * 3, 0, 1);
+    ctx.save(); ctx.globalAlpha = a * .75; ctx.fillStyle = '#050614'; ctx.fillRect(0, H * .3, W, H * .3);
+    ctx.globalAlpha = a; ctx.strokeStyle = SUITS[FX.suit]; ctx.lineWidth = 2; ctx.strokeRect(0, H * .3, W, H * .3); ctx.restore();
+    // No duplicate fighter is drawn in the attack cut-in; the live player fighter remains the only main character.
+  }
+}
+
+/* ---------- Environment: skyline and aurora ---------- */
+function makeSky() {                                // three parallax layers of city, pre-rendered once per resize
+  const c = document.createElement('canvas');
+  c.width = Math.round(W * DPR); c.height = Math.round(FLOOR * DPR);
+  const g = c.getContext('2d'); g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const layers = [
+    { h: .30, fill: 'rgba(30,24,80,.55)', win: .18 },
+    { h: .48, fill: 'rgba(14,10,46,.80)', win: .32 },
+    { h: .68, fill: 'rgba(6,4,22,.95)', win: .45 }
+  ];
+  for (const L of layers) {
+    let x = -20;
+    while (x < W + 20) {
+      const bw = 26 + Math.random() * 56, bh = FLOOR * L.h * (.45 + Math.random() * .55);
+      g.fillStyle = L.fill; g.fillRect(x, FLOOR - bh, bw, bh);
+      for (let wy = FLOOR - bh + 10; wy < FLOOR - 8; wy += 13) {
+        for (let wx = x + 6; wx < x + bw - 6; wx += 10) {
+          if (Math.random() < L.win) { g.globalAlpha = .35 + .4 * Math.random(); g.fillStyle = Math.random() < .5 ? T.b : T.c; g.fillRect(wx, wy, 4, 6); g.globalAlpha = 1; }
+        }
+      }
+      x += bw + 4 + Math.random() * 12;
+    }
+  }
+  return c;
+}
+function drawAurora() {                             // soft aurora ribbons drifting across the top of the sky
+  ctx.save(); ctx.lineWidth = 16; ctx.lineCap = 'round';
+  for (let k = 0; k < 3; k++) {
+    ctx.strokeStyle = k === 1 ? T.b : T.a; ctx.globalAlpha = .07;
+    ctx.beginPath();
+    for (let x = -10; x <= W + 10; x += 16) {
+      const y = H * (.16 + k * .07) + Math.sin(x * .008 + clock * (.6 + k * .2) + k * 2) * 22;
+      if (x < 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ---------- Frost, crates and weather ---------- */
+function frostWave(x, y) {                          // freezes the three nearest items in place
+  const near = items.filter(b => b.kind !== 'good' && b.kind !== 'x' && b.kind !== 'bonus')
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 3);
+  for (const b of near) { b.frozen = 2; burst(b.x, b.y, '#9ff3ff', 6); }
+  shockwave(x, y, '#9ff3ff'); move('frost');
+}
+function crateBlast(x, y) {                         // explosive crate: everything within the blast is purged
+  let n = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const b = items[i];
+    if (b.kind !== 'good' && b.kind !== 'bonus' && Math.hypot(b.x - x, b.y - y) < 170) { purge(i, '#ff7a1a'); n++; }
+  }
+  flashT = .25; run.shake = reduce ? 2 : 10; sfx.boom(); addHitStop(.07);
+  shockwave(x, y, '#ff7a1a'); burst(x, y, '#ffb703', 26); say('BLAST ×' + n, x, y, '#ffb703'); move('crate', true);
+}
+function drawWeather() {                            // rain from level 3, rising smoke when the page is near its limit
+  if (state !== 'play') return;
+  if (run.level >= 2) {
+    ctx.save(); ctx.strokeStyle = 'rgba(190,215,255,.28)'; ctx.lineWidth = 1; ctx.beginPath();
+    for (let i = 0; i < 40; i++) {
+      const x = (i * 97.3) % W, y = ((clock * 520 + i * 61) % (H + 40)) - 20;
+      ctx.moveTo(x, y); ctx.lineTo(x - 4, y + 12);
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  const f = run.load / MODES[mode].cap;
+  if (f > .7) {
+    ctx.save();
+    for (let k = 0; k < 9; k++) {
+      const y = FLOOR - ((clock * 40 + k * 47) % 130), x = (k * 53 + Math.sin(clock + k) * 12) % W;
+      ctx.globalAlpha = clamp(1 - (FLOOR - y) / 130, 0, 1) * .16 * clamp((f - .7) / .3, 0, 1);
+      ctx.fillStyle = '#c9cfe6'; ctx.beginPath(); ctx.arc(x, y, 14 + (FLOOR - y) * .08, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+function drawWebs() {                               // Web Snare lines
+  for (const w of FX.webs || []) {
+    ctx.save(); ctx.globalAlpha = clamp(w.life * 3, 0, 1); ctx.strokeStyle = '#f5f5f5'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(w.x0, w.y0); ctx.lineTo(w.x1, w.y1);
+    const mx = (w.x0 + w.x1) / 2, my = (w.y0 + w.y1) / 2; ctx.moveTo(mx - 8, my - 8); ctx.lineTo(mx + 8, my + 8);
+    ctx.stroke(); ctx.restore();
+  }
+}
+function drawHammers() {                            // Mjolnir: the hammer falls onto the target
+  for (const h of FX.hammers || []) {
+    const k = clamp(h.t / .25, 0, 1), y = h.y - 260 * (1 - k);
+    ctx.save(); ctx.globalAlpha = clamp(k * 3, 0, 1); ctx.font = '44px system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.shadowColor = '#ffe36b'; ctx.shadowBlur = 16; ctx.fillText('🔨', h.x, y); ctx.restore();
+  }
+}
+
+/* ---------- Combat effect renderers ---------- */
+function drawPowerPulse() {                       // signature animation for each collected power-up
+  const p = FX.powerPulse; if (!p) return;
+  const k = clamp(p.t / p.life, 0, 1), a = 1 - k, v = POWER_STYLE[p.key] || POWER_STYLE['Minify'];
+  ctx.save(); ctx.translate(p.x, p.y); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = a;
+  if (v.shape === 'shrink') {                     // Minify: contracting brackets
+    const r = 18 + k * 52; ctx.strokeStyle=v.c;ctx.lineWidth=3;ctx.shadowColor=v.c;ctx.shadowBlur=12;
+    for(let n=0;n<4;n++){const an=n*Math.PI/2;ctx.beginPath();ctx.moveTo(Math.cos(an)*r,Math.sin(an)*r);ctx.lineTo(Math.cos(an)*(r-13),Math.sin(an)*(r-13));ctx.stroke();}
+  } else if (v.shape === 'leaf') {                 // Tree-shake: leaves spiral outward
+    for(let n=0;n<12;n++){const an=n*TAU/12+k*3, r=10+k*65;ctx.save();ctx.rotate(an);ctx.translate(r,0);ctx.rotate(.6);ctx.fillStyle=v.c;ctx.beginPath();ctx.ellipse(0,0,4,9,0,0,TAU);ctx.fill();ctx.restore();}
+  } else if (v.shape === 'clock') {               // Lazy-load: segmented time dial
+    ctx.strokeStyle=v.c;ctx.lineWidth=5;ctx.beginPath();ctx.arc(0,0,22+k*40,-Math.PI/2,-Math.PI/2+TAU*(1-k));ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(Math.cos(k*TAU)*16,Math.sin(k*TAU)*16);ctx.stroke();
+  } else if (v.shape === 'magnet') {              // Magnet: curved field lines
+    ctx.strokeStyle=v.c;ctx.lineWidth=2.5;for(let n=0;n<4;n++){ctx.beginPath();ctx.ellipse(0,0,20+n*12,12+n*10,0,Math.PI,TAU);ctx.stroke();}
+    for(let n=0;n<8;n++){const an=n*TAU/8+k*2;ctx.beginPath();ctx.arc(Math.cos(an)*(30+k*30),Math.sin(an)*(24+k*25),2.5,0,TAU);ctx.fillStyle=v.c;ctx.fill();}
+  } else if (v.shape === 'blast') {              // Nuke: jagged expanding blast ring
+    const r=12+k*100;ctx.strokeStyle=v.c;ctx.lineWidth=7*(1-k);ctx.shadowColor=v.c;ctx.shadowBlur=18;
+    ctx.beginPath();for(let n=0;n<=24;n++){const an=n*TAU/24,rrr=r*(n%2?.84:1);if(!n)ctx.moveTo(Math.cos(an)*rrr,Math.sin(an)*rrr);else ctx.lineTo(Math.cos(an)*rrr,Math.sin(an)*rrr);}ctx.closePath();ctx.stroke();
+  } else if (v.shape === 'shield') {             // Shield: hexagonal barrier dome
+    ctx.strokeStyle=v.c;ctx.lineWidth=3;ctx.shadowColor=v.c;ctx.shadowBlur=14;ctx.beginPath();ctx.arc(0,0,24+k*58,Math.PI,TAU);ctx.stroke();
+    for(let n=0;n<7;n++){const an=Math.PI+n*Math.PI/6;ctx.beginPath();ctx.moveTo(Math.cos(an)*24,Math.sin(an)*24);ctx.lineTo(Math.cos(an)*(24+k*58),Math.sin(an)*(24+k*58));ctx.stroke();}
+  } else {                                      // Enry Sword: twin crossing blade arcs
+    ctx.strokeStyle=v.c;ctx.lineWidth=5;ctx.shadowColor=v.c;ctx.shadowBlur=15;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-48,-35+k*20);ctx.lineTo(48,35-k*20);ctx.moveTo(48,-35+k*20);ctx.lineTo(-48,35-k*20);ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawDome() {                               // Shield Dome: green barrier that slows items inside
+  const d = FX.dome; if (!d) return;
+  const a = clamp(d.t / .4, 0, 1) * (d.t > d.life - .5 ? (d.life - d.t) / .5 : 1);
+  ctx.save(); ctx.globalAlpha = Math.max(0, a) * .8;
+  const g = ctx.createRadialGradient(d.x, d.y, d.r * .4, d.x, d.y, d.r);
+  g.addColorStop(0, 'rgba(105,255,173,0)'); g.addColorStop(1, 'rgba(105,255,173,.35)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(d.x, d.y, d.r, 0, TAU); ctx.fill();
+  ctx.strokeStyle = '#69ffad'; ctx.lineWidth = 2; ctx.shadowColor = '#69ffad'; ctx.shadowBlur = 14;
+  ctx.beginPath(); ctx.arc(d.x, d.y, d.r, Math.PI, TAU); ctx.stroke();
+  ctx.restore();
+}
+function drawPortals() {                            // Portal: layered orange energy gate, aligned to the cleared row
+  for (const p of FX.portals) {
+    const k = clamp(p.t / p.life, 0, 1), fade = Math.sin(Math.PI * k);
+    const rx = 18 + k * Math.min(W * .42, 150), ry = 7 + k * 42;
+    ctx.save(); ctx.translate(p.x, p.y); ctx.globalAlpha = fade;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.shadowColor = '#ff8a32'; ctx.shadowBlur = 26;
+    ctx.strokeStyle = '#ff8a32'; ctx.lineWidth = 9 * (1 - k * .45);
+    ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, TAU); ctx.stroke();
+    ctx.shadowBlur = 8; ctx.strokeStyle = '#fff0c9'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.ellipse(0, 0, rx * .94, ry * .72, 0, 0, TAU); ctx.stroke();
+    ctx.setLineDash([7, 9]); ctx.lineDashOffset = -clock * 42;
+    ctx.strokeStyle = '#ffc078'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.ellipse(0, 0, rx * .72, ry * .48, 0, 0, TAU); ctx.stroke();
+    ctx.setLineDash([]);
+    for (let i = 0; i < 8; i++) {
+      const a = clock * 3 + i * TAU / 8, ex = Math.cos(a) * rx, ey = Math.sin(a) * ry;
+      ctx.fillStyle = i % 2 ? '#fff4df' : '#ff9b42'; ctx.beginPath(); ctx.arc(ex, ey, 2.2 + (1-k), 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+function drawDust() {                               // Snap: crisp glowing fragments remain visible over targets
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (const d of FX.dust) {
+    const a = clamp(d.life, 0, 1) * .9;
+    ctx.globalAlpha = a; ctx.fillStyle = d.c; ctx.shadowColor = d.c; ctx.shadowBlur = 8;
+    ctx.save(); ctx.translate(d.x, d.y); ctx.rotate((1-d.life) * 4);
+    ctx.fillRect(-d.s * .7, -d.s * .7, d.s * 1.4, d.s * 1.4); ctx.restore();
+  }
+  ctx.restore(); ctx.globalAlpha = 1;
+}
+function drawBolts() {                              // Lightning Strike: jagged bolt from above
+  for (const b of FX.bolts) {
+    ctx.save(); ctx.globalAlpha = clamp(b.life * 4, 0, 1); ctx.lineJoin = 'miter';
+    ctx.strokeStyle = '#ffe36b'; ctx.shadowColor = '#ffe36b'; ctx.shadowBlur = 16; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(b.pts[0][0], b.pts[0][1]);
+    for (let i = 1; i < b.pts.length; i++) ctx.lineTo(b.pts[i][0], b.pts[i][1]);
+    ctx.stroke(); ctx.lineWidth = 1.5; ctx.strokeStyle = '#ffffff'; ctx.shadowBlur = 0; ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawBeams() {                              // Heat Vision: red beam along the long swipe
+  for (const b of FX.beams) {
+    const a = clamp(b.life * 3, 0, 1);
+    ctx.save(); ctx.globalAlpha = a; ctx.lineCap = 'round';
+    ctx.strokeStyle = b.c || '#ff596e'; ctx.shadowColor = b.c || '#ff596e'; ctx.shadowBlur = 20; ctx.lineWidth = b.c ? 5 : 14;
+    ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x1, b.y1); ctx.stroke();
+    ctx.strokeStyle = '#ffd6dc'; ctx.lineWidth = 4; ctx.stroke();
+    ctx.restore();
+  }
+}
+function drawZaps() {                               // Speed Force: yellow lightning trail on fast swipes
+  for (const z of FX.zaps) {
+    ctx.save(); ctx.globalAlpha = clamp(z.life * 2.5, 0, 1); ctx.strokeStyle = '#ffe36b';
+    ctx.shadowColor = '#ffe36b'; ctx.shadowBlur = 10; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(z.x0, z.y0);
+    const pulse = Math.sin(clock * 38 + z.x0 * .03); const mx = (z.x0 + z.x1) / 2 + pulse * 9, my = (z.y0 + z.y1) / 2 + Math.cos(clock * 31 + z.y1 * .02) * 9;
+    ctx.lineTo(mx, my); ctx.lineTo(z.x1, z.y1); ctx.stroke(); ctx.restore();
+  }
+}
+function drawClones() {                             // Shadow Clones: three smaller copies attacking alongside
+  if (FX.clonesT <= 0 || !fighter.active) return;
+  for (let i = 0; i < 3; i++) {
+    const a = (i - 1) * .9 + Math.sin(clock * 3 + i) * .15;
+    drawStick(fighter.x + Math.cos(a) * 70, fighter.y + 40 + Math.sin(a) * 24, .6, .55, '#b8a0ff');
+  }
+}
+function drawGlitch() {                             // Reality Glitch: red flicker with RGB split bars
+  const t = clock * 12, on = Math.sin(t) > .2;
+  if (!on && Math.random() < .6) return;
+  for (let i = 0; i < 4; i++) {
+    const y = Math.random() * H, h = 3 + Math.random() * 14, dx = (Math.random() - .5) * 18;
+    ctx.fillStyle = 'rgba(255,40,70,.22)'; ctx.fillRect(dx, y, W, h);
+    ctx.fillStyle = 'rgba(40,220,255,.18)'; ctx.fillRect(-dx, y + 2, W, h * .5);
+  }
+  ctx.fillStyle = `rgba(255,30,60,${.12 + .08 * Math.sin(clock * 9)})`; ctx.fillRect(0, 0, W, H);
+}
+function drawAlarm(f) {                             // Alarm Pulse: pulsing red border
+  const p = .5 + .5 * Math.sin(clock * (f > .85 ? 10 : 4));
+  ctx.save(); ctx.strokeStyle = `rgba(255,52,79,${(0.25 + 0.5 * p) * clamp((f - .7) / .3, 0, 1)})`;
+  ctx.lineWidth = 6 + 6 * p; ctx.strokeRect(3, 3, W - 6, H - 6); ctx.restore();
+}
+function drawCode() {                               // Bullet Time: faint green digital code overlay
+  ctx.save(); ctx.globalAlpha = Math.min(.25, FX.bulletT * .15); ctx.fillStyle = '#73ff9c';
+  ctx.font = '11px monospace';
+  const cols = Math.ceil(W / 18), off = (clock * 90) % 20;
+  for (let c = 0; c < cols; c++) for (let r = -1; r < H / 16; r++) {
+    if (((c * 7 + r * 13) & 7) === 0) ctx.fillText(((c + r) & 1) ? '1' : '0', c * 18, r * 16 + off);
+  }
+  ctx.restore();
+}
+function drawBatSignal() {                          // Bat-Signal: spotlight on the defeated stickman, then ELIMINATED
+  if (FX.batT <= 0 && FX.elimT <= 0) return;
+  ctx.save();
+  if (FX.batT > 0) {
+    const k = clamp(FX.batT / 1.2, 0, 1), fx0 = fighter.x, fy = fighter.y + 30;
+    ctx.globalAlpha = .35 * k; ctx.fillStyle = '#fff4bd';
+    ctx.beginPath(); ctx.moveTo(fx0 - 8, -10); ctx.lineTo(fx0 + 8, -10); ctx.lineTo(fx0 + 90, fy); ctx.lineTo(fx0 - 90, fy); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = k; ctx.font = '900 46px system-ui,sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd166'; ctx.shadowColor = '#ffd166'; ctx.shadowBlur = 24;
+    ctx.fillText('🦇', fx0, 26);
+  }
+  if (FX.elimT > 0) {
+    const k = FX.elimT, a = clamp(k * 1.4, 0, 1);
+    ctx.globalAlpha = a * .9; ctx.fillStyle = 'rgba(180,10,30,.35)'; ctx.fillRect(0, 0, W, H);
+    ctx.globalAlpha = a; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `900 ${clamp(W * .11, 34, 64)}px system-ui,sans-serif`; ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(0,0,0,.7)';
+    ctx.fillStyle = '#ff425d'; ctx.shadowColor = '#ff425d'; ctx.shadowBlur = 20;
+    ctx.strokeText('ELIMINATED', W / 2, H * .16); ctx.fillText('ELIMINATED', W / 2, H * .16);
+  }
+  ctx.restore();
+}
+function drawReticle() {                            // HUD Scan: targeting reticle with glowing weight meter on the stickman
+  if (state !== 'play' || !fighter.active) return;
+  const f = clamp(run.load / MODES[mode].cap, 0, 1), x = fighter.x, y = fighter.y;
+  ctx.save(); ctx.translate(x, y); ctx.rotate(clock * 1.4); ctx.strokeStyle = '#62f6ff';
+  ctx.shadowColor = '#62f6ff'; ctx.shadowBlur = 8; ctx.lineWidth = 1.6; ctx.globalAlpha = .75;
+  ctx.beginPath(); ctx.arc(0, 0, 30, 0, TAU); ctx.stroke();
+  for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; ctx.beginPath(); ctx.moveTo(Math.cos(a) * 24, Math.sin(a) * 24); ctx.lineTo(Math.cos(a) * 38, Math.sin(a) * 38); ctx.stroke(); }
+  ctx.rotate(-clock * 1.4);
+  ctx.strokeStyle = f > .85 ? '#ef476f' : f > .6 ? '#ffb703' : '#06d6a0';
+  ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 44, -Math.PI / 2, -Math.PI / 2 + TAU * f); ctx.stroke();
+  ctx.restore();
+}
+
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const s = run.shake > .2 ? run.shake : 0;
   ctx.save();
   if (s) ctx.translate((Math.random() - .5) * s, (Math.random() - .5) * s);
+  if (FX.foldT > 0) {                               // Folding Reality: the screen bends briefly on level-up
+    const k = Math.sin(FX.foldT / .6 * Math.PI);
+    ctx.translate(W / 2, H / 2); ctx.rotate(k * .03); ctx.scale(1 + k * .01, 1 - k * .01); ctx.translate(-W / 2, -H / 2);
+  }
   drawBg();
 
   if (T.deco === 'embers') {
@@ -736,12 +1411,14 @@ function draw() {
     for (const e of embers) { ctx.globalAlpha = .6; ctx.beginPath(); ctx.arc(e.x, e.y, e.s, 0, TAU); ctx.fill(); }
     ctx.globalAlpha = 1;
   }
-  if (state === 'play' && run.mult >= 3) drawSpeedLines(run.mult);
+  if (state === 'play' && (run.mult >= 3 || run.odT > 0)) drawSpeedLines(Math.max(run.mult, run.odT > 0 ? 8 : 0));   // Speed Lines during overload
   if (state === 'play' && run.odT > 0) {            // overdrive colour wash
     ctx.fillStyle = `hsla(${(clock * 120) % 360},90%,60%,.08)`; ctx.fillRect(0, 0, W, H);
   }
 
   drawPage();
+  drawDome();
+  drawWeather();
   if (state === 'menu') {
     for (const d of DEMO) {
       drawCard({ kind: d[3], e: d[0], label: d[1], mb: d[2], x: W * d[4], y: H * d[5] + Math.sin(clock * 1.3 + d[4] * 9) * 6 },
@@ -750,6 +1427,12 @@ function draw() {
   } else {
     for (const it of items) drawCard(it, 1, it.stuck ? 0 : Math.sin(clock * it.wf) * .05);
   }
+
+  // Foreground combat FX: draw after targets so portals, impacts and energy trails
+  // stay visually attached to the action instead of disappearing behind cards.
+  drawPortals();
+  drawDust();
+  drawBolts(); drawBeams(); drawZaps(); drawClones(); drawWebs(); drawHammers(); drawProjectiles(); drawPowerPulse();
 
   for (const p of trail) {                          // swipe trail
     ctx.globalAlpha = p.life * .6;
@@ -761,8 +1444,8 @@ function draw() {
   for (const sl of slashes) {                       // anime-style slash
     const L = 70 * (1 - sl.life * .5);
     ctx.save(); ctx.translate(sl.x, sl.y); ctx.rotate(sl.ang); ctx.globalAlpha = Math.max(0, sl.life);
-    ctx.strokeStyle = T.a; ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.lineTo(L, 0); ctx.stroke();
-    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
+    ctx.lineCap = 'round'; ctx.strokeStyle = T.a; ctx.shadowColor = T.a; ctx.shadowBlur = 20; ctx.lineWidth = 11; ctx.beginPath(); ctx.moveTo(-L, 0); ctx.quadraticCurveTo(0, -10, L, 0); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.stroke(); ctx.restore();
   }
   ctx.globalAlpha = 1;
 
@@ -780,6 +1463,9 @@ function draw() {
   for (const t of texts) { ctx.globalAlpha = clamp(t.life, 0, 1); ctx.fillStyle = t.c; ctx.fillText(t.s, t.x, t.y); }
   ctx.globalAlpha = 1;
 
+  drawFighter();
+  drawPeer();
+
   if (title) {                                      // big callout banner
     const k = title.t, a = clamp(1 - (k - 1) / .4, 0, 1), sc = 1 + Math.max(0, .25 - k) * 3;
     ctx.save(); ctx.translate(W / 2, H * .3); ctx.scale(sc, sc); ctx.globalAlpha = a;
@@ -791,8 +1477,13 @@ function draw() {
 
   const f = run.load / MODES[mode].cap;
   if (state === 'play' && f > .85) { ctx.fillStyle = `rgba(239,71,111,${Math.min(.35, (f - .85) * 2)})`; ctx.fillRect(0, 0, W, H); }
+  if (state === 'play' && f > .85) drawGlitch();           // Reality Glitch: RGB split at 85% weight
+  if (state === 'play' && f > .7) drawAlarm(f);            // Alarm Pulse: pulsing red border near danger
+  if (state === 'play' && FX.bulletT > 0) drawCode();      // Bullet Time overlay
+  if (state === 'over') drawBatSignal();
   if (flashT > 0) { ctx.fillStyle = `rgba(255,255,255,${flashT * .3})`; ctx.fillRect(0, 0, W, H); }
   ctx.restore();
+  drawReticle(); drawBar();
 
   if (state === 'play' && run.lag > .25) {          // loading spinner that spins faster as the page struggles
     ctx.save(); ctx.translate(W - 22, 22); ctx.rotate(clock * (4 + run.lag * 12));
@@ -824,7 +1515,8 @@ function frame(ts) {
   last = ts; clock += dt;
   let sdt = dt;
   if (hitStop > 0) { hitStop -= dt; sdt = 0; }     // hit-stop freezes the simulation briefly; effects keep moving
-  if (state === 'play') step(sdt);
+  if (state === 'play' && NET.role !== 'guest') step(sdt);   // the guest shows the host's world
+  netTick(dt);
   fx(dt);
   draw();
   hud();
@@ -832,6 +1524,48 @@ function frame(ts) {
 }
 
 /* ---------- Input ---------- */
+let fighterName = localStorage.getItem('bb.fighterName') || 'Blade';
+let fighter = { x: 0, y: 0, active: false, angle: -Math.PI/4, slash: 0, prevX: 0, prevY: 0 };
+const fighterInput = document.getElementById('fighterName');
+if (fighterInput) { fighterInput.value = fighterName; fighterInput.addEventListener('input', () => { fighterName = fighterInput.value.trim().slice(0,16) || 'Fighter'; localStorage.setItem('bb.fighterName', fighterName); }); }
+// Stick-figure body with a sword arm. Scale and colour let clones and the main fighter share one drawing.
+function drawStick(x, y, sc, alpha, col, a = fighter.angle, blade = false, anim = null) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(sc, sc); ctx.globalAlpha = alpha;
+  if (anim) ctx.rotate(anim.lean);                  // torso lean into the swing, pulled back by recoil
+  const st = anim ? Math.sin(anim.step) * 4 : 0;    // alternating footsteps
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.strokeStyle = '#eafcff'; ctx.fillStyle = '#eafcff'; ctx.lineWidth = 3.2;
+  ctx.beginPath(); ctx.arc(0, -23, 7, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(0, -15); ctx.lineTo(0, 7); ctx.moveTo(0, -8); ctx.lineTo(-11, 1); ctx.moveTo(0, -8); ctx.lineTo(9, -13);
+  ctx.moveTo(0, 7); ctx.lineTo(-9 - st, 20 - Math.abs(st) * .3); ctx.moveTo(0, 7); ctx.lineTo(10 + st, 19 - Math.abs(st) * .3); ctx.stroke();
+  const sx = 9, sy = -13, ex = sx + Math.cos(a) * 31, ey = sy + Math.sin(a) * 31;
+  if (blade) {                                     // Energy Blade: glowing coloured blade
+    ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 22; ctx.lineWidth = 6;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.6; ctx.shadowBlur = 0; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#ffdf78'; ctx.shadowColor = '#ffbd4a'; ctx.shadowBlur = 16; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(sx, sy); ctx.lineTo(ex, ey); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawFighter() {
+  if (state === 'over' && FX.batT > 0 && fighter.active) { drawStick(fighter.x, fighter.y + 30, 1.35, .9, '#7cf7ff'); return; }
+  if (state !== 'play' || !fighter.active) return;
+  const x = fighter.x, y = fighter.y + 30, a = fighter.angle, col = SUITS[FX.suit];
+  // Energy Charge: a ring fills while the stickman holds still, then bursts on release
+  if (FX.charge > 0) { ctx.save(); ctx.translate(x, y); ctx.strokeStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 16; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 40, -Math.PI / 2, -Math.PI / 2 + TAU * FX.charge); ctx.stroke();
+    for (let i = 0; i < 6; i++) {                     // aura swirl: energy orbiting the fighter while it charges
+      const an = clock * 6 + i * TAU / 6; ctx.fillStyle = col; ctx.beginPath(); ctx.arc(Math.cos(an) * 48, Math.sin(an) * 48, 2.5, 0, TAU); ctx.fill();
+    }
+    ctx.restore(); }
+  // Slash afterimage: bright blue-white arc, only while cutting
+  if (fighter.slash > 0) { ctx.save(); ctx.translate(x, y); ctx.globalAlpha = Math.min(1, fighter.slash / .22); ctx.strokeStyle = '#e6fbff'; ctx.shadowColor = '#7fd8ff'; ctx.shadowBlur = 18; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, -2, 36, a - .72, a + .72); ctx.stroke(); ctx.restore(); }
+  drawStick(x, y + Math.sin(clock * 3) * 1.2, 1.8, 1, col, a, FX.bladeT > 0, { lean: FX.lean - FX.recoil * .22, step: FX.step });
+  ctx.save(); ctx.translate(x, y + 36); ctx.shadowBlur = 0; ctx.fillStyle = '#ffffff'; ctx.font = '700 11px system-ui'; ctx.textAlign = 'center'; ctx.fillText(fighterName, 0, 0); ctx.restore();
+}
 const pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
 cv.addEventListener('pointerdown', e => {
   unlock();
@@ -839,13 +1573,64 @@ cv.addEventListener('pointerdown', e => {
   if (state !== 'play') return;
   cv.setPointerCapture(e.pointerId); dragging = true;
   const p = pos(e); lx = p.x; ly = p.y;
-  const it = hit(p.x, p.y); if (it) remove(it);
+  const sk = skillAt(p.x, p.y); if (sk) { fireAttack(sk); return; }   // tap an attack-bar slot
+  fighter.active = true; fighter.x = p.x; fighter.y = p.y; fighter.prevX=p.x; fighter.prevY=p.y; fighter.slash=.18;
+  FX.sx = p.x; FX.sy = p.y; FX.dragLen = 0; FX.still = true; FX.charge = 0; FX.downAt = clock;
+  if (!FX.bladeT) sfx.blade();                       // Energy Blade hums up as the stickman draws steel
+  FX.bladeT = .3;
+  const it = hit(p.x, p.y); FX.tapHit = !!it; if (it) remove(it);
 });
 cv.addEventListener('pointermove', e => {
   if (!dragging || state !== 'play') return;
-  const p = pos(e); swipe(lx, ly, p.x, p.y); lx = p.x; ly = p.y;
+  const p = pos(e); const dx=p.x-lx, dy=p.y-ly;
+  if (Math.hypot(dx,dy)>2) { fighter.angle=Math.atan2(dy,dx); fighter.slash=.22; }
+  const seg = Math.hypot(dx, dy), now = e.timeStamp, dtm = Math.max(.008, (now - (FX.lt || now)) / 1000);
+  FX.lt = now; FX.dragLen += seg;
+  if (seg > 4) {                                      // a full circle of drag turns into a staff spin
+    const ang = Math.atan2(dy, dx); let d = ang - FX.pa;
+    if (d > Math.PI) d -= TAU; if (d < -Math.PI) d += TAU;
+    FX.turn += d; FX.pa = ang;
+    if (Math.abs(FX.turn) > 4.8) staffSpin(p.x, p.y);
+  }
+  if (Math.hypot(p.x - FX.sx, p.y - FX.sy) > 8) FX.still = false;
+  if (seg / dtm > 1100 && seg > 12) {                 // Speed Force: fast swipes leave yellow lightning
+    FX.zaps.push({ x0: lx, y0: ly, x1: p.x, y1: p.y, life: 1 }); FX.bladeT = .3; FX.fastT = .25; FX.ghosts.push({ x: p.x, y: p.y + 30, a: fighter.angle, life: 1 });
+    if (FX.zaps.length > 40) FX.zaps.shift();
+  }
+  fighter.x=p.x; fighter.y=p.y; fighter.prevX=p.x; fighter.prevY=p.y;
+  swipe(lx, ly, p.x, p.y); lx = p.x; ly = p.y;
 });
-const stopDrag = () => { dragging = false; };
+const stopDrag = () => {
+  if (dragging && state === 'play') {
+    if (FX.charge >= 1) energyNova(fighter.x, fighter.y);            // Energy Charge released
+    else if (FX.dragLen < 6 && !FX.tapHit && clock - FX.downAt < .25) {   // quick tap on empty space
+      if (clock - FX.lastTap < .35) eyeLaser(); else fireRepulsor(FX.sx, FX.sy);   // double-tap = Eye Laser
+      FX.lastTap = clock;
+    }
+    else if (FX.dragLen >= 320) heatBeam(FX.sx, FX.sy, lx, ly);       // long swipe = Heat Vision
+  }
+  dragging = false; fighter.slash = 0; FX.charge = 0; FX.still = false;
+};
+function heatBeam(x0, y0, x1, y1) {                 // Heat Vision: beam burns every item along the swipe
+  FX.beams.push({ x0, y0, x1, y1, life: .35 }); move('lance', true);
+  let n = 0;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const b = items[i];
+    if (b.kind !== 'good' && segDist(b.x, b.y, x0, y0, x1, y1) < cw * .45) {
+      if (b.kind === 'bonus') { items.splice(i, 1); continue; }
+      remove(b); n++;
+    }
+  }
+  if (n) { flashT = .15; sfx.boom(); say('heat ×' + n, (x0 + x1) / 2, (y0 + y1) / 2, '#ff596e'); }
+}
+function energyNova(x, y) {                         // Energy Charge: one powerful attack clears the nearest items
+  const near = items.filter(b => (b.kind === 'bloat' || b.kind === 'move' || b.kind === 'x') && Math.hypot(b.x - x, b.y - y) < 170)
+    .sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y)).slice(0, 6);
+  for (const b of near) { const i = items.indexOf(b); if (i >= 0 && b.kind !== 'x') { remove(b); } }
+  FX.charge = 0; FX.still = false; flashT = .3; sfx.boom(); addHitStop(.08); move('nova', true);
+  shockwave(x, y + 30, FX.suit ? SUITS[FX.suit] : T.b); shockwave(x, y + 30, '#ffffff');
+  say('CHARGE ×' + near.length, x, y - 40, SUITS[FX.suit]);
+}
 cv.addEventListener('pointerup', stopDrag);
 cv.addEventListener('pointercancel', stopDrag);
 
@@ -861,6 +1646,8 @@ addEventListener('keydown', e => {
     if (state === 'play' || state === 'paused') togglePause();
   } else if (k === 'm') toggleMute();
   else if (k === 'e') activateOD();
+  else if (k >= '1' && k <= '5') { if (state === 'play') fireAttack(LOADOUT[+k - 1]); }   // attack bar keys 1-5
+  else if (k === 'c') { FX.suit = (FX.suit + 1) % SUITS.length; store.set('bb.suit', FX.suit); toast('Stickman suit changed'); }
   else if (k === 't' && state !== 'play') cycleTheme();
 });
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'play') setState('paused'); });
@@ -874,6 +1661,10 @@ document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click'
   mode = b.dataset.mode; store.set('bb.mode', mode); syncMode();
 }));
 $('bStart').addEventListener('click', () => { unlock(); startRun(); });
+$('bTrain').addEventListener('click', () => {
+  unlock(); mode = 'training'; startRun();
+  toast('Training: try each technique. Pause → Techniques shows your progress.');
+});
 $('bTheme2').addEventListener('click', () => { unlock(); cycleTheme(); });
 $('bTheme').addEventListener('click', () => { unlock(); cycleTheme(); });
 $('odBtn').addEventListener('click', activateOD);
@@ -883,7 +1674,137 @@ $('bResume').addEventListener('click', togglePause);
 $('bQuit').addEventListener('click', quitToMenu);
 $('bMenu').addEventListener('click', quitToMenu);
 $('bAgain').addEventListener('click', () => { unlock(); startRun(); });
+$('bCred').addEventListener('click', () => openSheet('credits'));
 $('bShare').addEventListener('click', () => copyText(lastShare));
+
+/* ---------- Co-op: team code over the same Wi-Fi or LAN (WebRTC, no server) ---------- */
+// The host makes an offer code, the friend answers with a reply code, and the host pastes it. The
+// host runs the game and sends item snapshots; the friend sends pointer positions and kill requests.
+let uid = 0;
+const NET = { role: null, pc: null, dc: null, peer: null, acc: 0, ui: { code: '', msg: '' },
+  send(o) { if (this.dc && this.dc.readyState === 'open') this.dc.send(JSON.stringify(o)); } };
+const enc = d => btoa(unescape(encodeURIComponent(JSON.stringify({ type: d.type, sdp: d.sdp }))));
+const dec = s => JSON.parse(decodeURIComponent(escape(atob(s.trim()))));
+const ICE_CONFIG = { iceServers: [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' }
+] };
+function netPC() {
+  if (!('RTCPeerConnection' in window)) throw new Error('WebRTC is not supported in this browser.');
+  if (NET.pc) { try { NET.pc.close(); } catch (_) {} }
+  NET.pc = new RTCPeerConnection(ICE_CONFIG);
+  NET.pc.onconnectionstatechange = () => {
+    const s = NET.pc && NET.pc.connectionState;
+    if (s === 'connected') { NET.ui.msg = 'Connected — both players are in the same run.'; toast('Co-op connected'); }
+    if (s === 'failed') NET.ui.msg = 'Connection failed. Try another network; some networks require a TURN relay.';
+    if (s === 'disconnected') NET.ui.msg = 'Connection interrupted — trying to reconnect…';
+  };
+  return NET.pc;
+}
+function netWire(dc) {
+  NET.dc = dc;
+  dc.onopen = () => { NET.ui.msg = 'Connected'; toast('Partner connected'); startRun(); };
+  dc.onmessage = e => netRecv(JSON.parse(e.data));
+}
+function waitGather(pc) {
+  // Non-trickle signaling: wait for ICE candidates before generating the shareable code.
+  return new Promise((resolve, reject) => {
+    if (pc.iceGatheringState === 'complete') return resolve();
+    let settled = false;
+    const finish = (err) => {
+      if (settled) return; settled = true;
+      pc.removeEventListener('icegatheringstatechange', changed);
+      clearTimeout(timer);
+      err ? reject(err) : resolve();
+    };
+    const changed = () => { if (pc.iceGatheringState === 'complete') finish(); };
+    const timer = setTimeout(() => finish(new Error('ICE setup timed out. Check your network and try again.')), 12000);
+    pc.addEventListener('icegatheringstatechange', changed);
+  });
+}
+async function coopHost() {
+  NET.role = 'host'; const pc = netPC(); netWire(pc.createDataChannel('bb'));
+  await pc.setLocalDescription(await pc.createOffer()); await waitGather(pc);
+  return enc(pc.localDescription);
+}
+async function coopGuest(code) {
+  NET.role = 'guest'; const pc = netPC();
+  pc.ondatachannel = e => netWire(e.channel);
+  await pc.setRemoteDescription(dec(code));
+  await pc.setLocalDescription(await pc.createAnswer()); await waitGather(pc);
+  return enc(pc.localDescription);
+}
+async function coopConnect(code) { await NET.pc.setRemoteDescription(dec(code)); }
+function netRecv(m) {
+  if (m.t === 'p') NET.peer = { x: m.x, y: m.y, a: m.a, f: m.f };
+  else if (m.t === 'k' && NET.role === 'host') { const it = items.find(i => i.id === m.id); if (it) remove(it); }
+  else if (m.t === 's' && NET.role === 'guest') {
+    items = m.items.map(o => ({ id: o.id, kind: o.k, e: o.e, label: o.l, mb: o.mb, x: o.x, y: o.y, stuck: o.st, frozen: o.fr, born: -9, wf: 1, vx: 0, dead: false }));
+    run.score = m.s; run.load = m.l; run.combo = m.c; run.mult = m.m; run.shield = m.sh;
+  } else if (m.t === 'over' && NET.role === 'guest' && state === 'play') {
+    setState('over'); $('oScore').textContent = m.s.toLocaleString(); $('oRank').textContent = 'Co-op run';
+    $('oNote').textContent = 'The host ended the run.';
+  }
+}
+function netTick(dt) {                              // 10 times a second: my position, and the host's world
+  if (!NET.dc || NET.dc.readyState !== 'open' || state !== 'play') return;
+  NET.acc += dt; if (NET.acc < .1) return; NET.acc = 0;
+  NET.send({ t: 'p', x: fighter.x, y: fighter.y, a: fighter.angle, f: fighter.active });
+  if (NET.role === 'host') NET.send({ t: 's', s: run.score, l: run.load, c: run.combo, m: run.mult, sh: run.shield,
+    items: items.map(i => ({ id: i.id, k: i.kind, e: i.e, l: i.label, mb: i.mb, x: i.x, y: i.y, st: i.stuck, fr: i.frozen || 0 })) });
+}
+function drawPeer() {                               // the partner's stickman, in a different suit colour
+  if (!NET.peer || !NET.peer.f || state !== 'play' || !NET.dc) return;
+  drawStick(NET.peer.x, NET.peer.y + 30, 1.8, .95, '#ff7ad9', NET.peer.a);
+  ctx.save(); ctx.textAlign = 'center'; ctx.fillStyle = '#ffd6f2'; ctx.font = '700 11px system-ui';
+  ctx.fillText('Partner', NET.peer.x, NET.peer.y + 66); ctx.restore();
+}
+async function coopSelfTest() {
+  NET.ui.msg = 'Testing browser WebRTC and data-channel messaging…';
+  openSheet('coop');
+  let a, b, timer;
+  try {
+    if (!('RTCPeerConnection' in window)) throw new Error('This browser does not support WebRTC.');
+    a = new RTCPeerConnection(ICE_CONFIG); b = new RTCPeerConnection(ICE_CONFIG);
+    const channel = a.createDataChannel('bb-self-test');
+    const opened = new Promise((resolve, reject) => {
+      channel.onopen = () => resolve();
+      channel.onerror = () => reject(new Error('Data channel could not open.'));
+      timer = setTimeout(() => reject(new Error('Self-test timed out.')), 8000);
+    });
+    const received = new Promise((resolve, reject) => {
+      b.ondatachannel = e => { e.channel.onmessage = ev => resolve(ev.data); };
+      setTimeout(() => reject(new Error('Self-test message timed out.')), 9000);
+    });
+    await a.setLocalDescription(await a.createOffer());
+    await waitGather(a);
+    await b.setRemoteDescription(a.localDescription);
+    await b.setLocalDescription(await b.createAnswer());
+    await waitGather(b);
+    await a.setRemoteDescription(b.localDescription);
+    await opened;
+    channel.send('BLOAT_BUSTER_COOP_OK');
+    const reply = await received;
+    if (reply !== 'BLOAT_BUSTER_COOP_OK') throw new Error('Unexpected test response.');
+    NET.ui.msg = '✓ Self-test passed: WebRTC connected and two-way data-channel messaging works in this browser. This does not guarantee every external network can connect.';
+    toast('Co-op self-test passed');
+  } catch (err) {
+    NET.ui.msg = '✕ Self-test failed: ' + (err && err.message ? err.message : 'Unknown error');
+  } finally {
+    clearTimeout(timer);
+    if (a) a.close(); if (b) b.close();
+    openSheet('coop');
+  }
+}
+async function coopAction(a) {
+  try {
+    if (a === 'test') { await coopSelfTest(); return; }
+    if (a === 'host') { NET.ui.msg = 'Offer created. Send the complete code to the other player; they return their answer code.'; NET.ui.code = await coopHost(); }
+    else if (a === 'join') { const v = $('coopIn').value; NET.ui.code = await coopGuest(v); NET.ui.msg = 'Send this reply code back to the host.'; }
+    else if (a === 'answer') { await coopConnect($('coopIn').value); NET.ui.msg = 'Connecting…'; }
+  } catch (err) { NET.ui.msg = 'Co-op error: ' + (err && err.message ? err.message : 'Check the code and network, then retry.'); }
+  openSheet('coop');
+}
 
 /* ---------- Clipboard & toast ---------- */
 function legacyCopy(txt) {
@@ -924,17 +1845,54 @@ const SHEETS = {
       `<p class="muted" style="margin:12px 0 6px">Saved locally in this browser. Clearing site data resets it.</p>
        <button class="btn" data-act="reset" type="button">Reset archive</button>`
   }),
+  credits: () => ({
+    eye: 'Bloat Buster · Chaos Protocol', title: 'Credits',
+    html: row('Design & code', 'One standalone HTML file. No frameworks, no network, no assets.') +
+      row('Effects', 'Named moves, portals, lightning, webs, hammers, frost, rain and smoke, all drawn on Canvas.') +
+      row('Sound', 'Every sound is generated in the browser with Web Audio.') +
+      row('Inspired by', 'Comic, anime, sci-fi and superhero action. Original art and names only.') +
+      `<p class="muted" style="margin-top:12px">Thanks for playing. Your best run is saved on this device.</p>`
+  }),
+  coop: () => ({
+    eye: 'Online peer-to-peer · WebRTC', title: 'Co-op multiplayer',
+    html: `<p class="muted" style="margin-bottom:10px">Test first without another player. For a real match, one player creates an offer code, the other joins and returns an answer code, then the host connects. Internet access and compatible network settings are required; some restrictive networks need a TURN relay.</p>` +
+      `<button class="btn primary" data-coop="test" type="button">🧪 Run solo connection self-test</button>` +
+      `<button class="btn" data-coop="host" type="button">1 · Host: create offer code</button>` +
+      (NET.ui.code ? `<p class="muted" style="margin-top:10px">Your code (select and copy all):</p><textarea id="coopOut" readonly rows="4" style="width:100%;font:12px monospace">${NET.ui.code}</textarea><button class="btn" data-coop-copy type="button">Copy connection code</button>` : '') +
+      `<p class="muted" style="margin-top:10px">Paste a code here:</p><textarea id="coopIn" rows="4" style="width:100%;font:12px monospace" placeholder="Paste code"></textarea>` +
+      `<button class="btn" data-coop="join" type="button">2 · Guest: join with host code</button>` +
+      `<button class="btn" data-coop="answer" type="button">3 · Host: connect with answer code</button>` +
+      `<p class="muted" style="margin-top:10px">${NET.ui.msg || ''}</p>`
+  }),
+  loadout: () => ({
+    eye: 'Before the run', title: 'Attack bar',
+    html: `<p class="muted" style="margin-bottom:10px">Pick up to five attacks. Each one recharges on its own timer. Use them in a run with keys 1–5 or by tapping the bar.</p>` +
+      ATTACK_POOL.map(k => `<div class="item"><div><b style="color:${ATTACK_STYLE[k].c}">${ATTACK_STYLE[k].icon} ${LOADOUT.includes(k) ? '✓ ' : ''}${MOVES[k][0]}</b><small>Recharge ${CD[k]} s · ${MOVES[k][1]}</small></div><button class="btn" data-pick="${k}" type="button" style="width:auto;margin:0;padding:8px 12px">${LOADOUT.includes(k) ? 'Remove' : 'Add'}</button></div>`).join('') +
+      `<p class="muted" style="margin-top:10px">${LOADOUT.length} of 5 on the bar</p>`
+  }),
+  training: () => {
+    const got = Object.keys(FX.used).length, all = Object.keys(MOVES).length;
+    return {
+      eye: `Learned ${got} of ${all}`, title: 'Techniques',
+      html: `<p class="muted" style="margin-bottom:10px">Each technique is learned the first time you pull it off. Progress is saved on this device.</p>` +
+        Object.keys(MOVES).map(k => `<div class="item"><div><b>${FX.used[k] ? '✓ ' : ''}${MOVES[k][0]}</b><small>${GESTURE[k]}. ${MOVES[k][1]}</small></div></div>`).join('') +
+        `<p class="muted" style="margin-top:12px">Tip: start a Training run. Power-ups and combos come faster there.</p>`
+    };
+  },
   guide: () => ({
-    eye: 'Field guide', title: 'How to play',
-    html: row('👆 Tap or swipe', 'Delete bloat. Drag across several to chain a combo.') +
+    eye: 'Start here · complete move list', title: 'How to play',
+    html: `<div class="guide-intro"><b>Welcome to Bloat Buster!</b><p class="muted">This quick guide explains the controls, power-ups and every special effect. You can reopen it anytime from the ? Guide button.</p><button class="btn primary" data-guide-start type="button">🥋 Start guided Training</button></div>` +
+      row('👆 Tap or swipe', 'Tap a bloat card to delete it. Drag across several cards to chain a combo.') +
       row('🟢 Protect content', 'Green cards are real page content. Tapping one costs 150 points. Swipes pass over them.') +
-      row('❌ Fake close', 'Looks harmless, but spawns two more bloat items. Avoid it.') +
-      row('⚡ Overdrive', 'Each clean hit fills the meter. At 100%, press OVERDRIVE (or E) for 7 seconds of double points.') +
-      row('🔵 Power-ups', 'Minify, Tree-shake, Lazy-load, Magnet, Nuke and Shield.') +
-      row('💎 Byte shards', 'Rare drops worth +250 points.') +
-      row('🎨 Styles', 'Six looks, each with its own visuals and sound: Anime Neon, Cosmic Hero, Comic Halftone, Dark Fantasy, Synthwave and Multiverse. Change with the Style button or T.') +
-      `<p class="muted" style="margin-top:12px">Keyboard: Space starts or pauses · Esc or P pauses · M mutes · E overdrive · T style.</p>
-       <p class="muted" style="margin-top:8px">Track 1 (100KB Club) and Track 3 (Offline Survival). One file, zero network requests, all sound made in the browser. Current size is about <b>${pageKB()} KB</b>.</p>`
+      row('❌ Fake close', 'The fake close button spawns two extra bloat items. Avoid it.') +
+      row('⚡ Overdrive', 'Clean hits fill the meter. At 100%, press OVERDRIVE or E for 7 seconds of double points.') +
+      row('🔋 Power-ups', 'Minify compresses every threat to half size · Tree-shake cuts a horizontal row · Lazy-load slows incoming spawns · Magnet pulls threats into a clean sweep · Nuke detonates a radial blast · Shield raises a green dome · Enry Sword grants 10 seconds of invincibility.') +
+      row('💎 Byte shards', 'Rare crystal drops award +250 points and trigger Chrono Strike / Bullet Time.') +
+      `<h3 class="guide-heading">Every special effect</h3><p class="muted">These are all ${Object.keys(MOVES).length} named techniques in the game. Each has its own trigger and visual identity.</p>` +
+      Object.keys(MOVES).map((k, i) => { const icons = ['🗡️','⚡','🔨','🌀','💥','👥','🔥','☀️','🛡️','⏳','🌀','🦇','⚔️','❄️','💣','🔵','🟠','🌀','🛡️','✨','🔨','🕸️','👁️','🌩️','🌞','⛓️']; return `<div class="effect-guide"><span class="effect-icon effect-${i % 6}">${icons[i] || '✦'}</span><div><b>${MOVES[k][0]}</b><small><strong>Trigger:</strong> ${GESTURE[k] || 'See the Training tracker.'}<br>${MOVES[k][1]}</small></div></div>`; }).join('') +
+      row('🎨 Styles', 'Anime Neon, Cosmic Hero, Comic Halftone, Dark Fantasy, Synthwave and Multiverse. Change with Style or T.') +
+      `<p class="muted" style="margin-top:12px">Keyboard: Space starts/pauses · Esc or P pauses · M mutes · E overdrive · T style · 1–5 activate your equipped attacks.</p>
+       <p class="muted" style="margin-top:8px">Open Attack bar to equip up to five moves. Training mode makes it easier to discover techniques.</p>`
   })
 };
 function openSheet(kind) {
@@ -945,6 +1903,19 @@ function openSheet(kind) {
 function closeSheet() { $('sheet').hidden = true; }
 document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => openSheet(b.dataset.open)));
 $('shX').addEventListener('click', closeSheet);
+$('shB').addEventListener('click', e => {
+  const a = e.target.dataset.coop; if (a) coopAction(a);
+  if (e.target.hasAttribute('data-coop-copy')) copyText(NET.ui.code);
+  if (e.target.closest('[data-guide-start]')) { closeSheet(); unlock(); mode = 'training'; startRun(); toast('Training started · learn every special effect'); }
+});
+$('shB').addEventListener('click', e => {           // add or remove an attack from the bar
+  const k = e.target.dataset.pick; if (!k) return;
+  const i = LOADOUT.indexOf(k);
+  if (i >= 0) LOADOUT.splice(i, 1);
+  else if (LOADOUT.length < 5) LOADOUT.push(k);
+  else { toast('Bar is full: remove one first'); return; }
+  store.set('bb.loadout', LOADOUT); openSheet('loadout');
+});
 $('sheet').addEventListener('pointerdown', e => { if (e.target === $('sheet')) closeSheet(); });
 $('shB').addEventListener('click', e => {
   if (e.target.dataset.act !== 'reset') return;
@@ -956,8 +1927,14 @@ $('shB').addEventListener('click', e => {
 
 /* ---------- Boot ---------- */
 $('bSound').textContent = muted ? '🔇' : '🔊';
+FX.suit = store.get('bb.suit', 0) % SUITS.length || 0;
+FX.used = store.get('bb.moves', {});
 syncMode(); setState('menu'); hud();
 requestAnimationFrame(frame);
+// First-launch onboarding: show the complete controls + effects guide before the first run.
+if (!store.get('bb.guideSeen', false)) {
+  setTimeout(() => { if (state === 'menu') openSheet('guide'); store.set('bb.guideSeen', true); }, 280);
+}
 })();
 </script>
 </body>
